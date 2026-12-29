@@ -940,11 +940,11 @@ export class RaidHud {
               isXh
                 ? t(
                     'WASD 移動・空白 跳・Shift 閃避・左鍵 攻・G 點按御／長按疾',
-                    'WASD Move · Space Jump · Shift Dodge · LMB · G Guard/Dash'
+                    'WASD Move · Space Jump · Shift Dodge · LMB Attack · G Guard/Dash'
                   )
                 : t(
                     'WASD 移動・空白 跳・Shift 閃避・F 互動・左鍵 攻・右鍵 卸勢',
-                    'WASD Move · Space Jump · Shift Dodge · F · LMB · RMB Deflect'
+                    'WASD Move · Space Jump · Shift Dodge · F Interact · LMB Attack · RMB Deflect'
                   )
             }</div>
           </div>
