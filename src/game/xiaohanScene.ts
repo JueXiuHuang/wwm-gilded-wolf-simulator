@@ -568,8 +568,14 @@ export interface BoulderVisual {
   vx: number;
   vz: number;
   alive: boolean;
+  deflected: boolean;
   mesh: THREE.Group;
   laneMesh: THREE.Mesh;
+  badgeSprite: THREE.Sprite;
+  badgeCanvas: HTMLCanvasElement;
+  badgeCtx: CanvasRenderingContext2D;
+  badgeTex: THREE.CanvasTexture;
+  lastDistText: string;
 }
 
 export interface ArrowLane {
@@ -612,11 +618,13 @@ export class XiaoHanVfx {
   private sandVortexCones: THREE.Mesh[] = [];
   private bathFireLeft: THREE.Group | null = null;
   private bathFireRight: THREE.Group | null = null;
+  private frenzyProgressUniform = { value: 0 };
   private activeShareCircles: ShareCircle[] = [];
   private activeArrowLanes: ArrowLane[] = [];
   private chainLinks: THREE.Mesh[] = [];
   private chainWaistA: THREE.Mesh | null = null;
   private chainWaistB: THREE.Mesh | null = null;
+  private arrowRainStreaks: Array<{ mesh: THREE.Mesh; age: number; maxAge: number }> = [];
 
   constructor() {
     this.group.add(
@@ -680,6 +688,41 @@ export class XiaoHanVfx {
     // Update animated arrow stream lanes
     for (const lane of this.activeArrowLanes) {
       lane.uniforms.uTime.value = elapsed;
+    }
+
+    // Animate falling fiery arrow rain streaks
+    for (let i = this.arrowRainStreaks.length - 1; i >= 0; i--) {
+      const s = this.arrowRainStreaks[i];
+      s.age += 0.016;
+      const t = s.age / s.maxAge;
+      if (t >= 1) {
+        this.firePoolsGroup.remove(s.mesh);
+        this.arrowRainStreaks.splice(i, 1);
+      } else {
+        s.mesh.position.y = Math.max(0.8, 13.5 * (1 - t));
+        (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.92;
+      }
+    }
+  }
+
+  public spawnArrowRainVolley(x: number, z: number, radius = 4.2) {
+    // Authentic blazing vertical flame arrow barrage raining onto the Arrow Rain circle (matches source 2!)
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+      const r = Math.random() * (radius * 0.78);
+      const streak = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.16, 4.4, 6),
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xffd26b : 0xff6e24,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      streak.position.set(x + Math.cos(a) * r, 11 + Math.random() * 4, z + Math.sin(a) * r);
+      this.firePoolsGroup.add(streak);
+      this.arrowRainStreaks.push({ mesh: streak, age: 0, maxAge: 0.42 + Math.random() * 0.18 });
     }
   }
 
@@ -853,136 +896,247 @@ export class XiaoHanVfx {
     }
   }
 
+  private buildFireWallWing(side: -1 | 1, minZ: number): THREE.Group {
+    const wing = new THREE.Group();
+    const carpet = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 48),
+      new THREE.ShaderMaterial({
+        uniforms: { uTime: this.sharedTime, uMinZ: { value: minZ } },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uMinZ;
+          varying vec2 vWorldPos;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                       mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+          }
+          void main() {
+            float d = length(vWorldPos);
+            if (d > ${(ARENA_RADIUS - 0.1).toFixed(1)} || vWorldPos.y < uMinZ) discard;
+            float n = noise(vWorldPos * 0.45 + vec2(uTime * 0.6, -uTime * 0.4)) * 0.65
+                    + noise(vWorldPos * 1.1 - uTime * 0.9) * 0.35;
+            vec3 col = mix(vec3(0.88, 0.2, 0.04), vec3(1.0, 0.72, 0.22), n);
+            float edgeFade = smoothstep(${(ARENA_RADIUS - 0.1).toFixed(1)}, ${(ARENA_RADIUS - 2.2).toFixed(1)}, d);
+            float seamFade = smoothstep(uMinZ, uMinZ + 0.85, vWorldPos.y);
+            gl_FragColor = vec4(col, (0.48 + n * 0.32) * edgeFade * seamFade);
+          }
+        `,
+      })
+    );
+    carpet.rotation.x = -Math.PI / 2;
+    carpet.position.set(0, 0.13, 0);
+    wing.add(carpet);
+
+    // Towering animated GLSL flame curtain along the advancing inner edge (clipped to arena & z >= minZ)!
+    const curtain = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 4.2),
+      new THREE.ShaderMaterial({
+        uniforms: { uTime: this.sharedTime, uMinZ: { value: minZ } },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec2 vWorldPos;
+          void main() {
+            vUv = uv;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uMinZ;
+          varying vec2 vUv;
+          varying vec2 vWorldPos;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                       mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+          }
+          void main() {
+            if (length(vWorldPos) > ${(ARENA_RADIUS - 0.1).toFixed(1)} || vWorldPos.y < uMinZ) discard;
+            float n = noise(vec2(vUv.x * 22.0, vUv.y * 4.0 - uTime * 4.5));
+            float m = smoothstep(0.18 + vUv.y * 0.72, 0.58 + vUv.y * 0.3, n) * (1.0 - vUv.y);
+            float seamFade = smoothstep(uMinZ, uMinZ + 0.9, vWorldPos.y);
+            vec3 col = mix(vec3(1.0, 0.28, 0.05), vec3(1.0, 0.88, 0.42), 1.0 - vUv.y);
+            gl_FragColor = vec4(col, clamp(m * 1.45 + smoothstep(0.32, 0.0, vUv.y) * 0.65, 0.0, 1.0) * 0.88 * seamFade);
+          }
+        `,
+      })
+    );
+    curtain.rotation.y = Math.PI / 2;
+    curtain.position.set(side * -12, 2.1, 0);
+    wing.add(curtain);
+    return wing;
+  }
+
+  /**
+   * Authentic Boss 2 Mechanic 3 — 狂煞滅斬:
+   * Massive circular golden kill-zone centered near Xiao Han (covering north & boss back),
+   * leaving ONLY a clean unlit crescent far in front of Boss (South spawn), while side flames creep inward!
+   */
+  public showFrenzySlashArena(bossX: number, bossZ: number, slashRadius: number) {
+    this.clearGroup(this.telegraphGroup);
+    this.frenzyProgressUniform.value = 0;
+
+    const floorOverlay = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA_RADIUS * 2.1, ARENA_RADIUS * 2.1),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: this.sharedTime,
+          uCenter: { value: new THREE.Vector2(bossX, bossZ) },
+          uRadius: { value: slashRadius },
+          uProgress: this.frenzyProgressUniform,
+        },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec2 uCenter;
+          uniform float uRadius;
+          uniform float uProgress;
+          varying vec2 vWorldPos;
+          void main() {
+            float dArena = length(vWorldPos);
+            if (dArena > ${(ARENA_RADIUS - 0.15).toFixed(2)}) discard;
+
+            float dSlash = length(vWorldPos - uCenter);
+            if (dSlash <= uRadius) {
+              // Massive golden kill circle + expanding inner fill + sharp luminous golden boundary (matches real game!)
+              float fillR = max(0.8, uRadius * uProgress);
+              float inFill = 1.0 - smoothstep(fillR - 0.45, fillR + 0.1, dSlash);
+              float outerCore = smoothstep(uRadius - 0.38, uRadius - 0.04, dSlash);
+              float outerHalo = smoothstep(uRadius - 1.15, uRadius - 0.15, dSlash) * 0.48;
+              float fillRim = smoothstep(fillR - 0.45, fillR, dSlash) * inFill;
+              vec3 baseCol = mix(vec3(0.96, 0.64, 0.14), vec3(1.0, 0.48, 0.12), inFill * 0.55);
+              vec3 col = mix(baseCol, vec3(1.0, 0.96, 0.68), clamp(outerCore + fillRim * 0.8, 0.0, 1.0));
+              float alpha = 0.22 + inFill * 0.22 + outerCore * 0.78 + outerHalo + fillRim * 0.32;
+              gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+            } else {
+              // Clean ground outside the golden circle (South safe crescent, matching real game — no green paint!)
+              discard;
+            }
+          }
+        `,
+      })
+    );
+    floorOverlay.rotation.x = -Math.PI / 2;
+    floorOverlay.position.y = 0.16;
+    this.telegraphGroup.add(floorOverlay);
+
+    this.bathFireLeft = this.buildFireWallWing(-1, bossZ);
+    this.bathFireLeft.position.x = -25.5;
+    this.bathFireRight = this.buildFireWallWing(1, bossZ);
+    this.bathFireRight.position.x = 25.5;
+    this.telegraphGroup.add(this.bathFireLeft, this.bathFireRight);
+  }
+
+  public updateFrenzySlashProgress(progress: number): number {
+    this.frenzyProgressUniform.value = Math.max(0.04, Math.min(1, progress));
+    // Flames creep inward from sides toward center spawn lane (13.5 -> 3.6)
+    const safeHalfGap = Math.max(3.6, 13.5 - progress * 9.9);
+    if (this.bathFireLeft) this.bathFireLeft.position.x = -(safeHalfGap + 12);
+    if (this.bathFireRight) this.bathFireRight.position.x = safeHalfGap + 12;
+    return safeHalfGap;
+  }
+
+  /**
+   * Authentic Boss 2 Mechanic 4 — 浴火行 (immediately follows 狂煞滅斬):
+   * Matches real-game footage (source 1 01:37, source 2 09:43, source 3 08:36):
+   * - Flames & golden danger wash stay strictly in FRONT of Xiao Han (z >= bossZ)
+   * - Crisp luminous golden boundary line cuts across the arena at z == bossZ
+   * - Area BEHIND Xiao Han (z < bossZ) stays completely clean & fire-free!
+   */
   public showBathFireArena(bossZ: number) {
     this.clearGroup(this.telegraphGroup);
 
-    // Massive golden cleave danger zone covering everything SOUTH of Boss
-    const danger = new THREE.Mesh(
-      new THREE.PlaneGeometry(ARENA_RADIUS * 2, ARENA_RADIUS + 14),
-      new THREE.MeshBasicMaterial({
-        color: 0xf5a82e,
+    const floorOverlay = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA_RADIUS * 2.1, ARENA_RADIUS * 2.1),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: this.sharedTime,
+          uBossZ: { value: bossZ },
+        },
         transparent: true,
-        opacity: 0.34,
-        side: THREE.DoubleSide,
         depthWrite: false,
+        side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uBossZ;
+          varying vec2 vWorldPos;
+          void main() {
+            float dArena = length(vWorldPos);
+            if (dArena > ${(ARENA_RADIUS - 0.15).toFixed(2)}) discard;
+
+            float distToSeam = vWorldPos.y - uBossZ;
+            // Razor-sharp luminous golden line at z == bossZ (always drawn above fire carpet!)
+            float lineCore = 1.0 - smoothstep(0.0, 0.28, abs(distToSeam));
+            float lineGlow = 1.0 - smoothstep(0.0, 1.15, abs(distToSeam));
+
+            if (distToSeam < -0.28) {
+              // BEHIND Xiao Han (North): clean fire-free ground, only subtle outer golden glow near the seam
+              if (lineGlow <= 0.01) discard;
+              gl_FragColor = vec4(vec3(1.0, 0.84, 0.36), lineGlow * 0.32);
+            } else {
+              // IN FRONT of Xiao Han (South): bright golden-amber danger wash + blazing seam line
+              float pulse = 0.24 + 0.05 * sin(uTime * 5.0);
+              vec3 washCol = mix(vec3(0.96, 0.56, 0.12), vec3(1.0, 0.96, 0.72), clamp(lineCore * 1.15 + lineGlow * 0.35, 0.0, 1.0));
+              float alpha = clamp(pulse + lineCore * 0.88 + lineGlow * 0.38, 0.0, 0.98);
+              gl_FragColor = vec4(washCol, alpha);
+            }
+          }
+        `,
       })
     );
-    danger.rotation.x = -Math.PI / 2;
-    danger.position.set(0, 0.09, bossZ + (ARENA_RADIUS + 14) * 0.5 - 1.0);
-    this.telegraphGroup.add(danger);
+    floorOverlay.rotation.x = -Math.PI / 2;
+    floorOverlay.position.y = 0.17;
+    this.telegraphGroup.add(floorOverlay);
 
-    // Safe jade-emerald sanctuary behind Boss (North edge)
-    const safeBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 11),
-      new THREE.MeshBasicMaterial({
-        color: 0x3ee8a8,
-        transparent: true,
-        opacity: 0.28,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    safeBack.rotation.x = -Math.PI / 2;
-    safeBack.position.set(0, 0.1, bossZ - 6.8);
-    this.telegraphGroup.add(safeBack);
-
-    // Sweeping 3D fiery curtains + circular-clipped molten ground carpets creeping in from Left & Right!
-    const buildFireWallWing = (side: -1 | 1): THREE.Group => {
-      const wing = new THREE.Group();
-      const carpet = new THREE.Mesh(
-        new THREE.PlaneGeometry(24, 48),
-        new THREE.ShaderMaterial({
-          uniforms: { uTime: this.sharedTime },
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          vertexShader: `
-            varying vec2 vWorldPos;
-            void main() {
-              vec4 wp = modelMatrix * vec4(position, 1.0);
-              vWorldPos = wp.xz;
-              gl_Position = projectionMatrix * viewMatrix * wp;
-            }
-          `,
-          fragmentShader: `
-            uniform float uTime;
-            varying vec2 vWorldPos;
-            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-            float noise(vec2 p) {
-              vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-              return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                         mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-            }
-            void main() {
-              float d = length(vWorldPos);
-              if (d > ${(ARENA_RADIUS - 0.1).toFixed(1)}) discard;
-              float n = noise(vWorldPos * 0.45 + vec2(uTime * 0.6, -uTime * 0.4)) * 0.65
-                      + noise(vWorldPos * 1.1 - uTime * 0.9) * 0.35;
-              vec3 col = mix(vec3(0.88, 0.2, 0.04), vec3(1.0, 0.72, 0.22), n);
-              float edgeFade = smoothstep(${(ARENA_RADIUS - 0.1).toFixed(1)}, ${(ARENA_RADIUS - 2.2).toFixed(1)}, d);
-              gl_FragColor = vec4(col, (0.48 + n * 0.32) * edgeFade);
-            }
-          `,
-        })
-      );
-      carpet.rotation.x = -Math.PI / 2;
-      carpet.position.set(0, 0.13, 0);
-      wing.add(carpet);
-
-      // Towering animated GLSL flame curtain along the advancing inner edge (circular-clipped to arena)!
-      const curtain = new THREE.Mesh(
-        new THREE.PlaneGeometry(46, 4.2),
-        new THREE.ShaderMaterial({
-          uniforms: { uTime: this.sharedTime },
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          vertexShader: `
-            varying vec2 vUv;
-            varying vec2 vWorldPos;
-            void main() {
-              vUv = uv;
-              vec4 wp = modelMatrix * vec4(position, 1.0);
-              vWorldPos = wp.xz;
-              gl_Position = projectionMatrix * viewMatrix * wp;
-            }
-          `,
-          fragmentShader: `
-            uniform float uTime;
-            varying vec2 vUv;
-            varying vec2 vWorldPos;
-            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-            float noise(vec2 p) {
-              vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-              return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                         mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-            }
-            void main() {
-              if (length(vWorldPos) > ${(ARENA_RADIUS - 0.1).toFixed(1)}) discard;
-              float n = noise(vec2(vUv.x * 22.0, vUv.y * 4.0 - uTime * 4.5));
-              float m = smoothstep(0.18 + vUv.y * 0.72, 0.58 + vUv.y * 0.3, n) * (1.0 - vUv.y);
-              vec3 col = mix(vec3(1.0, 0.28, 0.05), vec3(1.0, 0.88, 0.42), 1.0 - vUv.y);
-              gl_FragColor = vec4(col, clamp(m * 1.45 + smoothstep(0.32, 0.0, vUv.y) * 0.65, 0.0, 1.0) * 0.88);
-            }
-          `,
-        })
-      );
-      curtain.rotation.y = Math.PI / 2;
-      curtain.position.set(side * -12, 2.1, 0);
-      wing.add(curtain);
-      return wing;
-    };
-
-    this.bathFireLeft = buildFireWallWing(-1);
-    this.bathFireLeft.position.x = -25;
-    this.bathFireRight = buildFireWallWing(1);
-    this.bathFireRight.position.x = 25;
+    // Clip side fire carpets & flame curtains strictly to z >= bossZ so Boss's back stays 100% fire-free!
+    this.bathFireLeft = this.buildFireWallWing(-1, bossZ);
+    this.bathFireLeft.position.x = -(3.6 + 12);
+    this.bathFireRight = this.buildFireWallWing(1, bossZ);
+    this.bathFireRight.position.x = 3.6 + 12;
     this.telegraphGroup.add(this.bathFireLeft, this.bathFireRight);
   }
 
   public updateBathFireProgress(progress: number): number {
-    const safeHalfGap = Math.max(2.2, 13.5 - progress * 11.2);
+    // Flames rapidly swallow the remaining South center gap (3.6 -> 0)
+    const safeHalfGap = Math.max(0, 3.6 - progress * 7.2);
     if (this.bathFireLeft) this.bathFireLeft.position.x = -(safeHalfGap + 12);
     if (this.bathFireRight) this.bathFireRight.position.x = safeHalfGap + 12;
     return safeHalfGap;
@@ -1052,27 +1206,66 @@ export class XiaoHanVfx {
     g.add(rock, ring);
     this.bouldersGroup.add(g);
 
-    // Pixel-aligned glowing crimson-gold rolling path from corner boulder straight toward center!
+    // Authentic floating white cracked-boulder icon + live distance readout (matches s1_444_boulder_ride.png!)
+    const badgeCanvas = document.createElement('canvas');
+    badgeCanvas.width = 160;
+    badgeCanvas.height = 176;
+    const badgeCtx = badgeCanvas.getContext('2d')!;
+    const badgeTex = new THREE.CanvasTexture(badgeCanvas);
+    badgeTex.colorSpace = THREE.SRGBColorSpace;
+    const badgeSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: badgeTex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      })
+    );
+    badgeSprite.position.set(x, 4.1, z);
+    badgeSprite.scale.set(2.3, 2.5, 1);
+    this.bouldersGroup.add(badgeSprite);
+
+    // Crisp glowing twin-bordered crimson-orange rolling corridor (matches s1_444_boulder_ride.png!)
     const dx = targetX - x;
     const dz = targetZ - z;
     const len = Math.max(0.1, Math.hypot(dx, dz));
-    const laneGeo = new THREE.PlaneGeometry(3.0, len);
+    const laneGeo = new THREE.PlaneGeometry(3.2, len);
     laneGeo.rotateX(-Math.PI / 2);
     const laneMesh = new THREE.Mesh(
       laneGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xff5a24,
+      new THREE.ShaderMaterial({
+        uniforms: { uTime: this.sharedTime },
         transparent: true,
-        opacity: 0.3,
-        side: THREE.DoubleSide,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          varying vec2 vUv;
+          void main() {
+            float edgeDist = abs(vUv.x * 2.0 - 1.0);
+            float rail = smoothstep(0.76, 0.94, edgeDist) * smoothstep(1.0, 0.96, edgeDist);
+            float fill = (1.0 - smoothstep(0.86, 1.0, edgeDist)) * 0.28;
+            float chev = smoothstep(0.72, 0.95, fract((vUv.y * 6.0 - uTime * 2.2) - abs(vUv.x - 0.5) * 1.1));
+            vec3 col = mix(vec3(0.98, 0.34, 0.12), vec3(1.0, 0.84, 0.38), rail * 0.8 + chev * 0.45);
+            float alpha = clamp(rail * 0.92 + fill + chev * 0.22, 0.0, 0.94);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
       })
     );
     laneMesh.position.set((x + targetX) * 0.5, 0.11, (z + targetZ) * 0.5);
     laneMesh.rotation.y = Math.atan2(dx, dz);
     this.bouldersGroup.add(laneMesh);
 
-    const speed = 1.45;
+    const speed = 1.35;
     return {
       id,
       x,
@@ -1080,9 +1273,73 @@ export class XiaoHanVfx {
       vx: (dx / len) * speed,
       vz: (dz / len) * speed,
       alive: true,
+      deflected: false,
       mesh: g,
       laneMesh,
+      badgeSprite,
+      badgeCanvas,
+      badgeCtx,
+      badgeTex,
+      lastDistText: '',
     };
+  }
+
+  public updateBoulderBadge(b: BoulderVisual, playerX: number, playerZ: number, unit: string) {
+    b.badgeSprite.visible = b.alive;
+    if (!b.alive) return;
+    b.badgeSprite.position.set(b.x, 4.1, b.z);
+    const meters = Math.max(1, Math.round(Math.hypot(b.x - playerX, b.z - playerZ)));
+    const distText = `${meters}${unit}`;
+    if (distText === b.lastDistText) return;
+    b.lastDistText = distText;
+
+    const ctx = b.badgeCtx;
+    ctx.clearRect(0, 0, 160, 176);
+
+    // Cracked glowing white rock icon matching real-game boulder icon (s1_444_boulder_ride.png!)
+    const cx = 80;
+    const cy = 62;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 200, 110, 0.85)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#f8f5ee';
+    ctx.strokeStyle = '#2d1c14';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 32, cy - 10);
+    ctx.lineTo(cx - 18, cy - 32);
+    ctx.lineTo(cx + 12, cy - 34);
+    ctx.lineTo(cx + 34, cy - 12);
+    ctx.lineTo(cx + 28, cy + 20);
+    ctx.lineTo(cx + 4, cy + 32);
+    ctx.lineTo(cx - 26, cy + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner crack lines on rock icon
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#4a3528';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 14, cy - 22);
+    ctx.lineTo(cx + 2, cy - 4);
+    ctx.lineTo(cx + 22, cy - 10);
+    ctx.moveTo(cx + 2, cy - 4);
+    ctx.lineTo(cx - 8, cy + 18);
+    ctx.stroke();
+
+    // Crisp distance readout below icon
+    ctx.font = 'bold 30px "Noto Sans Mono CJK TC", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(12, 8, 6, 0.92)';
+    ctx.fillStyle = '#fff5dc';
+    ctx.strokeText(distText, cx, 132);
+    ctx.fillText(distText, cx, 132);
+    ctx.restore();
+    b.badgeTex.needsUpdate = true;
   }
 
   public createShareCircle(targetId: string, x: number, z: number, radius = 5.2, isShare = true): ShareCircle {
@@ -1092,7 +1349,7 @@ export class XiaoHanVfx {
     const outer = new THREE.Mesh(
       new THREE.RingGeometry(radius - 0.34, radius, 56),
       new THREE.MeshBasicMaterial({
-        color: 0xffda66,
+        color: isShare ? 0xffda66 : 0xff7c2e,
         transparent: true,
         opacity: 0.96,
         side: THREE.DoubleSide,
@@ -1104,9 +1361,9 @@ export class XiaoHanVfx {
     const fill = new THREE.Mesh(
       new THREE.CircleGeometry(radius, 56),
       new THREE.MeshBasicMaterial({
-        color: 0xffb338,
+        color: isShare ? 0xffb338 : 0xff5a1f,
         transparent: true,
-        opacity: 0.34,
+        opacity: isShare ? 0.34 : 0.38,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -1170,21 +1427,21 @@ export class XiaoHanVfx {
     this.clearGroup(this.chainGroup);
     this.chainLinks = [];
 
-    // 18 articulated 3D glowing crimson-gold chain links (matches real-game 鎖魂赤金鎖鏈!)
-    const linkGeo = new THREE.TorusGeometry(0.28, 0.085, 6, 14);
+    // 18 articulated 3D glowing crimson-orange chain links (matches real-game 鎖魂赤金鎖鏈 s1_470_chain.png!)
+    const linkGeo = new THREE.TorusGeometry(0.36, 0.11, 7, 14);
     const linkMatA = new THREE.MeshStandardMaterial({
-      color: 0xffc857,
-      emissive: 0xff3b24,
-      emissiveIntensity: 0.95,
-      metalness: 0.7,
-      roughness: 0.25,
+      color: 0xffa638,
+      emissive: 0xff2814,
+      emissiveIntensity: 1.25,
+      metalness: 0.55,
+      roughness: 0.2,
     });
     const linkMatB = new THREE.MeshStandardMaterial({
-      color: 0xff5a38,
-      emissive: 0xff9b2e,
-      emissiveIntensity: 0.9,
-      metalness: 0.65,
-      roughness: 0.3,
+      color: 0xff4526,
+      emissive: 0xff7b1f,
+      emissiveIntensity: 1.15,
+      metalness: 0.5,
+      roughness: 0.25,
     });
 
     for (let i = 0; i < 18; i++) {

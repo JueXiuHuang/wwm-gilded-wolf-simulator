@@ -389,7 +389,7 @@ export class AiManager {
             const c = ctx.candles[aiLines[idx].candleId];
             const px = ctx.bossX + (c.x - ctx.bossX) * 0.58;
             const pz = ctx.bossZ + (c.z - ctx.bossZ) * 0.58;
-            out.set(ai.id, { x: px, z: pz, parry: true });
+            out.set(ai.id, { x: px, z: pz, parry: false });
           } else {
             setOrbitBoss(ai, idx);
           }
@@ -422,7 +422,7 @@ export class AiManager {
             const c = ctx.candles[aiCorrectLines[idx].candleId];
             const px = ctx.bossX + (c.x - ctx.bossX) * 0.58;
             const pz = ctx.bossZ + (c.z - ctx.bossZ) * 0.58;
-            out.set(ai.id, { x: px, z: pz, parry: true });
+            out.set(ai.id, { x: px, z: pz, parry: false });
           } else {
             // Stand safely near south center, NOT blocking any ✗ lines!
             const a = (idx / ais.length) * Math.PI * 2;
@@ -433,7 +433,19 @@ export class AiManager {
       }
 
       case 'sleeve_dance': {
-        // Lock 1 vine for the player so player can clear it without AI stealing it!
+        // Real-game order: ALL burn boss shield FIRST so boss stops wrapping more candles,
+        // then clear vines once boss shield is broken (reserve 1 vine for the player)!
+        if (ctx.bossShield > 0) {
+          ais.forEach((ai, idx) => {
+            const a = (idx / ais.length) * Math.PI * 2;
+            out.set(ai.id, {
+              x: ctx.bossX + Math.cos(a) * 3.8,
+              z: ctx.bossZ + Math.sin(a) * 3.8,
+            });
+          });
+          break;
+        }
+
         const vined = ctx.candles.filter((c) => c.hasVines);
         if (this.lockedReservedVineId === null && vined.length > 1) {
           this.lockedReservedVineId = vined[vined.length - 1].id;
@@ -441,7 +453,7 @@ export class AiManager {
         const aiVined = vined.filter((c) => c.id !== this.lockedReservedVineId);
 
         ais.forEach((ai, idx) => {
-          if (idx < aiVined.length * 2 && aiVined.length > 0) {
+          if (aiVined.length > 0 && idx < aiVined.length * 2) {
             const c = aiVined[idx % aiVined.length];
             out.set(ai.id, { x: c.x * 0.85, z: c.z * 0.85, clearVineCandleId: c.id });
           } else {

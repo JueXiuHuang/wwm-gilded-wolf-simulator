@@ -89,6 +89,7 @@ export class RaidHud {
   private castNameEl!: HTMLElement;
   private castTimerEl!: HTMLElement;
   private castPromptEl!: HTMLElement;
+  private castSubPromptEl!: HTMLElement;
   private castFillEl!: HTMLElement;
   private coachPillEl!: HTMLElement;
 
@@ -104,7 +105,11 @@ export class RaidHud {
   private specialHoldFillEl!: HTMLElement;
   private yujiHudWidgetEl!: HTMLElement;
   private yujiHudIconEl!: HTMLElement;
+  private yujiHudCdEl!: HTMLElement;
   private yujiHudStateEl!: HTMLElement;
+  private yuDurationBarEl!: HTMLElement;
+  private yuDurationLabelEl!: HTMLElement;
+  private yuDurationFillEl!: HTMLElement;
   private lastYuJiStateKey = '';
   private keyDashEl!: HTMLElement;
   private keyParryEl!: HTMLElement;
@@ -252,6 +257,7 @@ export class RaidHud {
                 <span id="cast-timer" class="cast-timer">0.0s</span>
               </div>
               <div id="cast-prompt" class="cast-prompt"></div>
+              <div id="cast-subprompt" class="cast-subprompt" style="display:none;"></div>
               <div class="cast-progress-track">
                 <div id="cast-fill" class="cast-progress-fill" style="width:0%"></div>
               </div>
@@ -286,13 +292,20 @@ export class RaidHud {
         <div id="offscreen-layer"></div>
 
         <div id="yuji-hud-widget" class="yuji-hud-widget" style="display:none;">
-          <div id="yuji-hud-icon" class="yuji-hud-icon">${getYuJiDiamondSvg('both')}</div>
+          <div class="yuji-hud-icon-wrap">
+            <div id="yuji-hud-icon" class="yuji-hud-icon">${getYuJiDiamondSvg('both')}</div>
+            <div id="yuji-hud-cd" class="yuji-hud-cd" style="display:none;"></div>
+          </div>
           <div class="yuji-hud-key">G</div>
           <div id="yuji-hud-state" class="yuji-hud-state">點按御／長按疾</div>
         </div>
 
         <div class="bottom-dock">
           <div id="interact-prompt" class="interact-prompt" style="display:none;"></div>
+          <div id="yu-duration-bar" class="yu-duration-bar" style="display:none;">
+            <span id="yu-duration-label">${t('御', 'Guard')}</span>
+            <div class="yu-duration-track"><div id="yu-duration-fill" class="yu-duration-fill"></div></div>
+          </div>
           <div id="special-hold-bar" class="special-hold-bar" style="display:none;">
             <span id="special-hold-label">${t('長按 G 喚出戰馬【疾】', 'Hold G to Mount [Dash]')}</span>
             <div class="special-hold-track"><div id="special-hold-fill" class="special-hold-fill"></div></div>
@@ -331,6 +344,7 @@ export class RaidHud {
     this.castNameEl = this.root.querySelector('#cast-name')!;
     this.castTimerEl = this.root.querySelector('#cast-timer')!;
     this.castPromptEl = this.root.querySelector('#cast-prompt')!;
+    this.castSubPromptEl = this.root.querySelector('#cast-subprompt')!;
     this.castFillEl = this.root.querySelector('#cast-fill')!;
     this.coachPillEl = this.root.querySelector('#coach-pill')!;
 
@@ -346,7 +360,11 @@ export class RaidHud {
     this.specialHoldFillEl = this.root.querySelector('#special-hold-fill')!;
     this.yujiHudWidgetEl = this.root.querySelector('#yuji-hud-widget')!;
     this.yujiHudIconEl = this.root.querySelector('#yuji-hud-icon')!;
+    this.yujiHudCdEl = this.root.querySelector('#yuji-hud-cd')!;
     this.yujiHudStateEl = this.root.querySelector('#yuji-hud-state')!;
+    this.yuDurationBarEl = this.root.querySelector('#yu-duration-bar')!;
+    this.yuDurationLabelEl = this.root.querySelector('#yu-duration-label')!;
+    this.yuDurationFillEl = this.root.querySelector('#yu-duration-fill')!;
     this.keyDashEl = this.root.querySelector('#slot-dash')!;
     this.keyParryEl = this.root.querySelector('#slot-parry')!;
     this.keySpecialEl = this.root.querySelector('#slot-special')!;
@@ -502,6 +520,12 @@ export class RaidHud {
     this.castNameEl.textContent = snap.mechanicName;
     this.castTimerEl.textContent = `${snap.castRemaining.toFixed(1)}s`;
     this.castPromptEl.textContent = snap.mechanicPrompt;
+    if (snap.mechanicSubPrompt) {
+      this.castSubPromptEl.style.display = 'block';
+      this.castSubPromptEl.textContent = snap.mechanicSubPrompt;
+    } else {
+      this.castSubPromptEl.style.display = 'none';
+    }
     this.castFillEl.style.width = `${snap.castProgress * 100}%`;
 
     if (snap.coachingEnabled && snap.coachHint) {
@@ -524,9 +548,43 @@ export class RaidHud {
       <span>${t('失誤', 'Errors')} <strong>${snap.mistakes.length}</strong></span>
     `;
 
-    if (snap.interactHint) {
+    // Live contextual status hint (interact prompt or Xiao Han live mechanic progress)
+    let liveHint = snap.interactHint;
+    if (!liveHint && isXh && snap.running && !snap.paused && !snap.ended) {
+      if (snap.mechanicId === 'xh_rainbow_arrow' && snap.arrowBlockProgress !== undefined) {
+        if (snap.arrowBlockProgress >= 1) {
+          liveHint = t(
+            '✓ 正南箭道擋箭完成！按 Shift 收盾衝回場中左鍵破盾！',
+            '✓ South lane blocked! Press Shift to cancel & rush center to break shield!'
+          );
+        } else if (snap.arrowBlockProgress > 0.01) {
+          const sec = (snap.arrowBlockProgress * 2.8).toFixed(1);
+          liveHint = t(
+            `正面【御】擋箭中… ${sec} / 2.8s（請勿移動）`,
+            `Front [Guard] blocking arrows… ${sec} / 2.8s (hold steady)`
+          );
+        }
+      } else if (snap.mechanicId === 'xh_boulder' && (snap.bouldersRemaining ?? 0) > 0) {
+        liveHint = t(
+          `剩餘滾石：${snap.bouldersRemaining} 顆｜長按 G【疾】把滾石撞飛出場外並出金圈`,
+          `Boulders left: ${snap.bouldersRemaining} | Hold G [Dash] to knock them out & exit ring`
+        );
+      } else if (snap.mechanicId === 'xh_chain') {
+        liveHint = snap.chainBroken
+          ? t(
+              '✓ 赤金鎖鏈已拉斷！請停留在中央超大金圈外圍',
+              '✓ Soul Shackle snapped! Stay outside the center gold ring'
+            )
+          : t(
+              '赤金鎖鏈束縛中｜長按 G【疾】朝隊友反方向場邊衝刺拉斷！',
+              'Chained & slowed | Hold G [Dash] opposite your partner to snap!'
+            );
+      }
+    }
+
+    if (liveHint) {
       this.interactEl.style.display = 'block';
-      this.interactEl.textContent = snap.interactHint;
+      this.interactEl.textContent = liveHint;
     } else {
       this.interactEl.style.display = 'none';
     }
@@ -542,7 +600,7 @@ export class RaidHud {
       this.specialHoldEl.style.display = 'none';
     }
 
-    // Authentic split-diamond G skill widget (matches real-game bottom-right skill icon!)
+    // Authentic split-diamond G skill widget (matches real-game bottom-right skill icon + shared 10s CD!)
     this.yujiHudWidgetEl.style.display = isXh ? 'flex' : 'none';
     if (isXh) {
       const mode: 'both' | 'yu' | 'ji' = snap.jiActive || snap.specialHoldProgress > 0.05
@@ -550,32 +608,59 @@ export class RaidHud {
         : snap.yuActive
         ? 'yu'
         : 'both';
-      if (mode !== this.lastYuJiStateKey) {
-        this.lastYuJiStateKey = mode;
+      const sharedCd = Math.max(snap.yuCooldown, snap.jiCooldown);
+      const cdSec = sharedCd > 0.05 ? Math.ceil(sharedCd) : 0;
+      const stateKey = `${mode}_${cdSec > 0 ? 1 : 0}`;
+      if (stateKey !== this.lastYuJiStateKey) {
+        this.lastYuJiStateKey = stateKey;
         this.yujiHudIconEl.innerHTML = getYuJiDiamondSvg(mode);
-        this.yujiHudWidgetEl.className = `yuji-hud-widget state-${mode}`;
+        this.yujiHudWidgetEl.className = `yuji-hud-widget state-${mode}${cdSec > 0 && mode === 'both' ? ' on-cd' : ''}`;
         this.yujiHudStateEl.textContent =
           mode === 'ji'
             ? t('【疾】馳騁', '[Dash] Mounted')
             : mode === 'yu'
-            ? t('【御】舉盾', '[Guard] Active')
+            ? t('【御】原地舉盾', '[Guard] Planted')
+            : cdSec > 0
+            ? t(`【御／疾】冷卻 ${cdSec}s`, `[Guard/Dash] CD ${cdSec}s`)
             : t('疾 ｜ 御', 'Dash | Guard');
+      } else if (cdSec > 0 && mode === 'both') {
+        this.yujiHudStateEl.textContent = t(`【御／疾】冷卻 ${cdSec}s`, `[Guard/Dash] CD ${cdSec}s`);
       }
+
+      if (cdSec > 0 && mode === 'both') {
+        this.yujiHudCdEl.style.display = 'flex';
+        this.yujiHudCdEl.textContent = `${cdSec}`;
+      } else {
+        this.yujiHudCdEl.style.display = 'none';
+      }
+    }
+
+    // Authentic in-game 4.0s 【御】 stance duration bar (like real-game bar under feet)
+    if (isXh && snap.yuActive && snap.yuDuration > 0) {
+      this.yuDurationBarEl.style.display = 'flex';
+      const pct = Math.max(0, Math.min(100, (snap.yuRemaining / snap.yuDuration) * 100));
+      this.yuDurationFillEl.style.width = `${pct.toFixed(1)}%`;
+      this.yuDurationLabelEl.textContent = t(
+        `【御】${snap.yuRemaining.toFixed(1)}s`,
+        `[Guard] ${snap.yuRemaining.toFixed(1)}s`
+      );
+    } else {
+      this.yuDurationBarEl.style.display = 'none';
     }
 
     if (isXh && snap.jiActive) {
       this.buffBannerEl.style.display = 'block';
       this.buffBannerEl.className = 'player-buff-banner fire';
       this.buffBannerEl.textContent = t(
-        '【疾】烈焰戰馬馳騁中｜免疫火海・撞碎滾石・高速斷鏈',
-        '[Dash] Warhorse Active | Fire Immune · Smash Boulders · Snap Chains'
+        '【疾】烈焰戰馬馳騁中｜免疫火海・撞飛滾石・高速斷鏈（不按方向鍵即依視角前衝）',
+        '[Dash] Warhorse Active | Fire Immune · Deflect Boulders · Snap Chains (Auto-gallops along aim)'
       );
     } else if (isXh && snap.yuActive) {
       this.buffBannerEl.style.display = 'block';
       this.buffBannerEl.className = 'player-buff-banner poem';
       this.buffBannerEl.textContent = t(
-        '【御】六邊形金盾展開中｜免疫沙暴牽引・分攤減傷・擋箭',
-        '[Guard] Hex Shield Active | Pull Immune · Damage Share · Block Arrows'
+        '【御】原地舉盾中（不可移動）｜免疫牽引・分攤減傷・擋箭（按 Shift 閃避可提早收盾）',
+        '[Guard] Planted in Place (Rooted) | Pull Immune · Share · Block Arrows (Shift to Cancel)'
       );
     } else if (snap.player.poemChar) {
       this.buffBannerEl.style.display = 'block';

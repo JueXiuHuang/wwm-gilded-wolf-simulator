@@ -37,11 +37,18 @@ export class PlayerController {
   public attackCooldown = 0;
   public currentSpeed = 0;
 
-  // Boss 2 special skill G: tap = 御 (shield), hold >= 0.25s = 疾 (warhorse mount)
+  // Boss 2 special skill G (shared 10s CD, faithful to real game!):
+  // Tap (<0.20s) = 御 (shield 4.0s rooted), Hold (>=0.20s) = 疾 (warhorse 4.5s auto-gallop)
+  public static readonly YU_DURATION = 4.0;
+  public static readonly JI_DURATION = 4.5;
+  public static readonly YU_COOLDOWN = 10.0;
+  public static readonly G_HOLD_THRESHOLD = 0.2;
   public specialGMode = false;
   private gHeld = false;
   private gHoldTime = 0;
   private gTriggeredJi = false;
+  private lmbHeld = false;
+  private snapFacingToCamera = false;
   public yuTimer = 0;
   public yuCooldown = 0;
   public jiTimer = 0;
@@ -65,6 +72,9 @@ export class PlayerController {
     this.active = active;
     if (!active) {
       this.keys.clear();
+      this.lmbHeld = false;
+      this.gHeld = false;
+      this.gHoldTime = 0;
       if (document.pointerLockElement === this.domElement) {
         document.exitPointerLock?.();
       }
@@ -72,8 +82,13 @@ export class PlayerController {
   }
 
   public get specialHoldProgress(): number {
-    if (!this.gHeld || this.gTriggeredJi) return 0;
-    return Math.min(1, this.gHoldTime / 0.25);
+    if (!this.gHeld || this.gTriggeredJi || this.yuCooldown > 0.05) return 0;
+    return Math.min(1, this.gHoldTime / PlayerController.G_HOLD_THRESHOLD);
+  }
+
+  public resetSpecialCooldown() {
+    this.yuCooldown = 0;
+    this.jiCooldown = 0;
   }
 
   public resetCamera() {
@@ -89,6 +104,8 @@ export class PlayerController {
     this.gHeld = false;
     this.gHoldTime = 0;
     this.gTriggeredJi = false;
+    this.lmbHeld = false;
+    this.snapFacingToCamera = false;
     this.yuTimer = 0;
     this.yuCooldown = 0;
     this.jiTimer = 0;
@@ -183,7 +200,7 @@ export class PlayerController {
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       if (e.code === 'KeyG' && this.specialGMode && this.gHeld) {
-        if (!this.gTriggeredJi && this.gHoldTime < 0.25) {
+        if (!this.gTriggeredJi && this.gHoldTime < PlayerController.G_HOLD_THRESHOLD) {
           this.trySpecialYu();
         }
         this.gHeld = false;
@@ -192,8 +209,13 @@ export class PlayerController {
       }
     });
 
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.lmbHeld = false;
+    });
+
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.lmbHeld = false;
       this.gHeld = false;
       this.gHoldTime = 0;
     });
@@ -214,6 +236,7 @@ export class PlayerController {
 
       // When locked, left & right mouse buttons are 100% dedicated to combat!
       if (e.button === 0) {
+        this.lmbHeld = true;
         this.tryAttack();
       } else if (e.button === 2) {
         this.tryParry();
@@ -248,8 +271,29 @@ export class PlayerController {
     });
   }
 
+  private hasMoveInput(): boolean {
+    return (
+      this.keys.has('KeyW') ||
+      this.keys.has('KeyS') ||
+      this.keys.has('KeyA') ||
+      this.keys.has('KeyD') ||
+      this.keys.has('ArrowUp') ||
+      this.keys.has('ArrowDown') ||
+      this.keys.has('ArrowLeft') ||
+      this.keys.has('ArrowRight')
+    );
+  }
+
   private tryDash() {
     if (this.dashCooldown > 0) return;
+    if (this.yuTimer > 0) {
+      this.yuTimer = 0; // dodging cancels rooted 【御】 shield stance
+    }
+    // If stationary, dash forward along the camera's look direction instead of stale last movement
+    if (!this.hasMoveInput()) {
+      this.dashDirX = -Math.sin(this.cameraYaw);
+      this.dashDirZ = -Math.cos(this.cameraYaw);
+    }
     this.dashTimer = 0.24;
     this.dashCooldown = 1.4;
     sound.playDash();
@@ -257,14 +301,16 @@ export class PlayerController {
 
   private tryParry() {
     if (this.parryCooldown > 0) return;
-    this.parryTimer = 0.8;
-    this.parryCooldown = 1.0;
+    if (!this.hasMoveInput()) this.snapFacingToCamera = true;
+    this.parryTimer = 0.42;
+    this.parryCooldown = 0.75;
     sound.playParry();
     this.actions.onParry();
   }
 
   private tryAttack() {
-    if (this.attackCooldown > 0) return;
+    if (this.attackCooldown > 0 || this.yuTimer > 0) return;
+    if (!this.hasMoveInput()) this.snapFacingToCamera = true;
     this.attackCooldown = 0.3;
     sound.playAttack();
     this.actions.onAttack();
@@ -273,18 +319,21 @@ export class PlayerController {
   private trySpecialYu() {
     if (this.yuCooldown > 0) return;
     this.jiTimer = 0; // dismount to raise shield
-    this.yuTimer = 3.8;
-    this.yuCooldown = 2.0;
+    this.snapFacingToCamera = true; // ALWAYS face camera look direction when raising directional 【御】 shield!
+    this.yuTimer = PlayerController.YU_DURATION;
+    this.yuCooldown = PlayerController.YU_COOLDOWN;
+    this.jiCooldown = PlayerController.YU_COOLDOWN;
     sound.playParry();
     this.actions.onSpecialYu();
   }
 
   private trySpecialJi() {
-    if (this.jiCooldown > 0) return;
+    if (this.jiCooldown > 0 || this.yuCooldown > 0) return;
     this.yuTimer = 0; // drop shield to mount warhorse
-    this.jiTimer = 4.2;
-    this.jiCooldown = 3.0;
-    sound.playDash();
+    this.jiTimer = PlayerController.JI_DURATION;
+    this.yuCooldown = PlayerController.YU_COOLDOWN;
+    this.jiCooldown = PlayerController.YU_COOLDOWN;
+    sound.playMount();
     this.actions.onSpecialJi();
   }
 
@@ -301,10 +350,15 @@ export class PlayerController {
     this.yuCooldown = Math.max(0, this.yuCooldown - dt);
     this.jiCooldown = Math.max(0, this.jiCooldown - dt);
 
-    // Boss 2 G-key hold detection (>= 0.25s => 疾 warhorse!)
+    // Smooth hold-LMB auto-attack for shield-break phases (no frantic clicking needed!)
+    if (this.active && this.pointerLocked && this.lmbHeld && this.attackCooldown <= 0 && this.yuTimer <= 0) {
+      this.tryAttack();
+    }
+
+    // Boss 2 G-key hold detection (>= 0.20s => 疾 warhorse!)
     if (this.active && this.specialGMode && this.gHeld && !this.gTriggeredJi) {
       this.gHoldTime += dt;
-      if (this.gHoldTime >= 0.25) {
+      if (this.gHoldTime >= PlayerController.G_HOLD_THRESHOLD) {
         this.gTriggeredJi = true;
         this.trySpecialJi();
       }
@@ -317,6 +371,14 @@ export class PlayerController {
     player.parrying = this.parryTimer > 0;
     player.shielding = this.yuTimer > 0;
     player.mounted = this.jiTimer > 0;
+
+    // Snap character facing to camera forward direction when raising 【御】 or attacking/parrying stationary
+    if (this.snapFacingToCamera) {
+      this.snapFacingToCamera = false;
+      if (!overheadMode) {
+        player.yaw = Math.atan2(-Math.sin(this.cameraYaw), -Math.cos(this.cameraYaw));
+      }
+    }
 
     // Input direction
     let moveForward = 0;
@@ -348,12 +410,22 @@ export class PlayerController {
 
       this.dashDirX = dirX;
       this.dashDirZ = dirZ;
+    } else if (player.mounted && !overheadMode) {
+      // Real-game 【疾】 warhorse surges forward automatically along camera direction when WASD isn't pressed!
+      dirX = -Math.sin(this.cameraYaw);
+      dirZ = -Math.cos(this.cameraYaw);
+      this.dashDirX = dirX;
+      this.dashDirZ = dirZ;
     }
 
-    const baseSpeed = (player.mounted ? 20.5 : player.shielding ? 6.2 : 10.6) * (player.mounted ? 1 : this.speedMultiplier);
+    const baseSpeed = (player.mounted ? 20.5 : 10.6) * (player.mounted ? 1 : this.speedMultiplier);
     let speed = 0;
 
-    if (this.dashTimer > 0) {
+    if (player.shielding) {
+      // Real-game 【御】 stance: planted firmly in place (cannot walk/turn; Shift dodge cancels stance)
+      player.dashing = false;
+      speed = 0;
+    } else if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
       player.dashing = true;
       speed = baseSpeed * 2.25;
@@ -376,8 +448,8 @@ export class PlayerController {
     }
     this.currentSpeed = speed;
 
-    // Jump & gravity
-    if (this.active && this.keys.has('Space') && player.y <= 0.01) {
+    // Jump & gravity (disabled while planted in 【御】 shield stance)
+    if (this.active && !player.shielding && this.keys.has('Space') && player.y <= 0.01) {
       this.vy = 9.8;
       sound.playJump();
       this.actions.onJumpSplash(player.x, player.z);

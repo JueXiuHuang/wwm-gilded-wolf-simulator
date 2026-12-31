@@ -564,15 +564,15 @@ export class ArenaScene {
     flameLight.position.set(0, 3.6, 0);
     group.add(flameLight);
 
-    // Authentic 水袖舞 wrapped pale-silk water-sleeve coils + jade glow (matches ref_candle.png!)
+    // Authentic 水袖舞 wrapped pale-silk water-sleeve coils (白綾 — matches s1_298_sleeve.png!)
     const vineGroup = new THREE.Group();
     const silkCoilMat = new THREE.MeshStandardMaterial({
-      color: 0xe6f8ff,
-      emissive: 0x2fd8b8,
-      emissiveIntensity: 0.72,
-      roughness: 0.35,
+      color: 0xf4fbff,
+      emissive: 0x72c6e6,
+      emissiveIntensity: 0.62,
+      roughness: 0.3,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
     });
     for (let strand = 0; strand < 2; strand++) {
       const pts: THREE.Vector3[] = [];
@@ -866,8 +866,8 @@ export class ArenaScene {
 
       const ringMat = vis.waterRing.material as THREE.MeshBasicMaterial;
       if (state.hasVines) {
-        ringMat.color.setHex(0x28ebaa);
-        ringMat.opacity = 0.72;
+        ringMat.color.setHex(0xd6f4ff);
+        ringMat.opacity = 0.78;
       } else if (state.lit) {
         ringMat.color.setHex(0x88f4ff);
         ringMat.opacity = 0.52;
@@ -1109,14 +1109,14 @@ export class ArenaScene {
         ctx.shadowBlur = 0;
       }
     } else if (state.hasVines) {
-      ctx.fillStyle = '#14362c';
+      ctx.fillStyle = '#182b38';
       ctx.beginPath();
       ctx.roundRect(cx + 2, cy + 6, 56, 28, 8);
       ctx.fill();
-      ctx.strokeStyle = '#28ebaa';
+      ctx.strokeStyle = '#bceeff';
       ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.fillStyle = '#8cffd8';
+      ctx.fillStyle = '#eefaff';
       ctx.font = 'bold 17px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

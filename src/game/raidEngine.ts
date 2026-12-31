@@ -79,9 +79,16 @@ export class RaidEngine {
   private xhChainBroken = false;
   private xhFireBurnCooldown = 0;
   private xhBathFireSafeGap = 14;
+  private xhSandstormPullWarned = false;
   private xhArrowBlockedDuration = 0;
   private xhArrowPlayerSuccess = false;
+  private xhArrowBackWarnCooldown = 0;
+  private xhArrowTickTimer = 0;
+  private xhChainTickCooldown = 0;
+  private lastCountdownSec = 99;
   private xhPlayerMarkedForArrowRain = false;
+  private sleeveVineTimer = 0;
+  private sleeveShieldBrokenNotified = false;
 
   private bossX = 0;
   private bossZ = 0;
@@ -541,8 +548,8 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'xh_arrow_rain',
           name: '箭雨',
-          prompt: '被點名隊員請將黃圈移至場地邊緣放火',
-          subPrompt: '倒數結束後將於腳下留下持續燃燒的火池',
+          prompt: '引導箭雨放場邊！',
+          subPrompt: '被點名隊員請移至場地最外緣，倒數結束將留下燃燒火池',
           accent: 'fire',
           duration: 5.5,
           coachHint: '腳下有黃圈時請立刻往場地最外圈邊緣移動，避免火池留在場中央干擾大團走位。',
@@ -572,6 +579,7 @@ export class RaidEngine {
           onResolve: () => {
             const pDist = Math.hypot(this.player.x, this.player.z);
             for (const sc of this.xhShareCircles) {
+              this.xhVfx.spawnArrowRainVolley(sc.x, sc.z, 4.2);
               this.xhVfx.addFirePool(sc.x, sc.z, 4.2);
               this.vfx.spawnShockwave(sc.x, sc.z, 0xff6e2b, 5.2, 0.5);
             }
@@ -597,28 +605,42 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'xh_sandstorm',
           name: '沙暴',
-          prompt: '脫離中央大黃圈並點按 G【御】舉盾抵抗牽引！',
-          subPrompt: '點按 G 開啟六邊形金盾【御】免疫沙暴吸力',
+          prompt: '使用【御】抵抗沙暴吸引！',
+          subPrompt: '先跑出大黃圈，再點按 G 開【御】原地舉盾抗牽引',
           accent: 'danger',
-          duration: 8.0,
-          coachHint: '立刻用 Shift 閃避或奔跑出大黃圈，出圈後「點按 G」開【御】舉盾即可免疫牽引！',
+          duration: 7.0,
+          coachHint: '先靠奔跑或 Shift 閃避離開大黃圈，出圈後「點按 G」原地舉盾【御】（持續 4 秒）抵擋沙暴牽引！',
           onStart: () => {
             this.bossTargetX = 0;
             this.bossTargetZ = 0;
+            this.xhSandstormPullWarned = false;
             this.xhVfx.showCentralGoldCircle(0, 0, 12.0, true);
             sound.playWarning();
           },
           onTick: (dt, p) => {
             this.xhVfx.updateCentralGoldCircle(p, this.elapsedTime);
-            // Continuous inward sandstorm pull unless player activates 【御】 shield!
+            // Authentic real-game Sandstorm (source 2 & 3):
+            // Gentle escalating pull mid-cast (outrunnable / Shift-dodgeable), then strong final yank blocked 100% by 【御】!
+            if (p >= 0.55 && !this.xhSandstormPullWarned) {
+              this.xhSandstormPullWarned = true;
+              sound.playWarning();
+              if (!this.player.shielding) {
+                this.onToast({
+                  text: '沙暴強力牽引將至！出圈後立刻點按 G 開【御】穩住身形！',
+                  tone: 'warn',
+                });
+              }
+            }
             if (!this.player.shielding) {
               const dx = -this.player.x;
               const dz = -this.player.z;
               const d = Math.hypot(dx, dz);
               if (d > 1.2) {
-                const pull = 8.4 * dt;
-                this.player.x += (dx / d) * pull;
-                this.player.z += (dz / d) * pull;
+                const pullSpeed = p >= 0.78 ? 18.5 : p >= 0.35 ? 3.5 : 0;
+                if (pullSpeed > 0) {
+                  this.player.x += (dx / d) * pullSpeed * dt;
+                  this.player.z += (dz / d) * pullSpeed * dt;
+                }
               }
             }
           },
@@ -645,39 +667,97 @@ export class RaidEngine {
     };
 
     const addXhCh2 = (chapterIndex: number) => {
-      const ch = '階段二・狂煞浴火與毀天滅地';
+      const ch = '階段二・狂煞滅斬 → 浴火行 → 毀天滅地';
+      const slashCenterZ = -7.5;
+      const slashRadius = 22.0;
+      const bathBossZ = -11.5;
+
       steps.push(
         {
           chapterIndex,
           chapterTitle: ch,
-          mechanicId: 'xh_狂煞_bathfire',
-          name: '狂煞滅斬 ＋ 浴火行',
-          prompt: '先站中路避火，後半段長按 G【疾】穿火繞至蕭翰身後！',
-          subPrompt: '北側蕭翰身後綠光區域為唯一安全區',
+          mechanicId: 'xh_frenzy_slash',
+          name: '狂煞滅斬',
+          prompt: '遠離！躲避傷害！',
+          subPrompt: '退至南側中路金圈外避開左右火海，金圈炸完前不可衝去王身後',
           accent: 'danger',
-          duration: 12.0,
-          coachHint: '先待在正中央躲開左右蔓延的火海，讀條過半時「長按 G」上馬沿右側穿火衝到蕭翰身後！',
+          duration: 8.5,
+          coachHint: '先跑到南側金圈外最遠處的正中央空地，避開左右火海並撐完超大金圈，炸完再立刻上馬！',
           onStart: () => {
             this.bossTargetX = 0;
-            this.bossTargetZ = -12.5;
+            this.bossTargetZ = slashCenterZ;
             this.xhBathFireSafeGap = 13.5;
-            this.xhVfx.showBathFireArena(-12.5);
+            this.xhVfx.showFrenzySlashArena(0, slashCenterZ, slashRadius);
             sound.playWarning();
           },
           onTick: (dt, p) => {
-            this.xhBathFireSafeGap = this.xhVfx.updateBathFireProgress(p);
-            if (
-              !this.player.mounted &&
-              this.player.z > -13.0 &&
-              Math.abs(this.player.x) > this.xhBathFireSafeGap
-            ) {
+            this.xhBathFireSafeGap = this.xhVfx.updateFrenzySlashProgress(p);
+            if (!this.player.mounted && Math.abs(this.player.x) > this.xhBathFireSafeGap) {
               this.xhFireBurnCooldown -= dt;
               if (this.xhFireBurnCooldown <= 0) {
                 this.xhFireBurnCooldown = 0.95;
                 this.raidHp = Math.max(10, this.raidHp - 6);
                 sound.playErrorBoom();
                 this.onToast({
-                  text: '觸及蔓延火海持續灼燒！請長按 G【疾】上馬穿火！',
+                  text: '站在側前方被蔓延火海灼燒！請靠向正前方中路中央！',
+                  tone: 'warn',
+                });
+              }
+            }
+          },
+          onResolve: () => {
+            const distFromSlash = Math.hypot(this.player.x, this.player.z - slashCenterZ);
+            this.xhVfx.clearTransient();
+            this.vfx.spawnShockwave(0, slashCenterZ, 0xffb338, slashRadius, 0.7);
+            if (distFromSlash >= slashRadius - 0.45) {
+              this.perfectCount++;
+              this.damageBoss(1000);
+              sound.playPhaseClear();
+              this.onToast({
+                text: '成功躲過【狂煞滅斬】超大金圈！緊接【浴火行】立刻長按 G 上馬繞背！',
+                tone: 'good',
+              });
+            } else {
+              this.damageRaid(
+                55,
+                '狂煞滅斬',
+                '未撤出蕭翰超大金圈範圍（或過早衝向王身後），承受滅斬重擊！',
+                '狂煞滅斬時須先退到蕭翰正前方最遠處（南側中路月牙區）躲完大金圈，炸完接浴火行再上馬繞背。'
+              );
+            }
+          },
+        },
+        {
+          chapterIndex,
+          chapterTitle: ch,
+          mechanicId: 'xh_bathfire',
+          name: '浴火行',
+          prompt: '使用【疾】穿過火海！',
+          subPrompt: '長按 G 喚馬穿火越過金黃分界線，抵達北側蕭翰身後無火區',
+          accent: 'fire',
+          duration: 7.0,
+          coachHint: '狂煞滅斬已結束！現在「長按 G【疾】」上馬穿火衝過金黃分界線，抵達北側蕭翰身後無火安全區！',
+          onStart: () => {
+            this.bossTargetX = 0;
+            this.bossTargetZ = bathBossZ;
+            this.xhBathFireSafeGap = 3.6;
+            this.xhVfx.showBathFireArena(bathBossZ);
+            sound.playWarning();
+          },
+          onTick: (dt, p) => {
+            this.xhBathFireSafeGap = this.xhVfx.updateBathFireProgress(p);
+            if (
+              !this.player.mounted &&
+              this.player.z > bathBossZ &&
+              Math.abs(this.player.x) > this.xhBathFireSafeGap
+            ) {
+              this.xhFireBurnCooldown -= dt;
+              if (this.xhFireBurnCooldown <= 0) {
+                this.xhFireBurnCooldown = 0.85;
+                this.raidHp = Math.max(10, this.raidHp - 7);
+                sound.playErrorBoom();
+                this.onToast({
+                  text: '火海已吞沒前方！快長按 G【疾】上馬免火傷衝到王身後！',
                   tone: 'warn',
                 });
               }
@@ -685,21 +765,21 @@ export class RaidEngine {
           },
           onResolve: () => {
             this.xhVfx.clearTransient();
-            this.vfx.spawnShockwave(0, 2, 0xff9a2e, 24, 0.75);
-            if (this.player.z <= -12.8) {
+            this.vfx.spawnShockwave(0, 4, 0xff6a24, 24, 0.7);
+            if (this.player.z <= bathBossZ + 0.35) {
               this.perfectCount++;
-              this.damageBoss(1200);
+              this.damageBoss(1000);
               sound.playPhaseClear();
               this.onToast({
-                text: '成功穿火繞至蕭翰身後躲過【狂煞滅斬】！立刻集火破盾！',
+                text: '完美通過【浴火行】抵達蕭翰身後！立刻左鍵集火破盾！',
                 tone: 'good',
               });
             } else {
               this.damageRaid(
                 55,
-                '狂煞滅斬',
-                '未於倒數結束前繞至蕭翰身後安全區，承受正面滅斬重擊！',
-                '長按 G（約 0.25 秒）喚出戰馬【疾】可免疫火海高速繞至蕭翰背後。'
+                '浴火行',
+                '未於倒數結束前穿火抵達蕭翰身後安全區，遭前方火海重創！',
+                '狂煞滅斬結束瞬間立即長按 G（≥0.25 秒）上馬【疾】，免疫火海高速衝至蕭翰背後。'
               );
             }
           },
@@ -709,14 +789,14 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'xh_apocalypse',
           name: '毀天滅地',
-          prompt: '全員左鍵集火擊破蕭翰紅金護盾！',
-          subPrompt: '倒數結束前未破盾將觸發全團滅殺',
+          prompt: '打破護盾！',
+          subPrompt: '貼近蕭翰按住左鍵集火，倒數歸零前擊破紅金護盾',
           accent: 'gold',
           duration: 12.0,
-          coachHint: '快貼近蕭翰按滑鼠左鍵全力輸出，倒數歸零前打掉血條上的護盾即可過關！',
+          coachHint: '快貼近蕭翰按住滑鼠左鍵全力輸出，倒數歸零前打掉血條上的護盾即可過關！',
           onStart: () => {
             this.bossTargetX = 0;
-            this.bossTargetZ = -12.5;
+            this.bossTargetZ = bathBossZ;
             this.bossMaxShield = 1100;
             this.bossShield = 1100;
             sound.playWarning();
@@ -753,11 +833,11 @@ export class RaidEngine {
         chapterTitle: ch,
         mechanicId: 'xh_boulder',
         name: '爆岩衝擊',
-        prompt: '長按 G【疾】騎馬撞碎四周滾石，並撤出中央大金圈！',
-        subPrompt: '騎馬狀態直接衝撞滾石即可粉碎；倒數前務必位於金圈外',
+        prompt: '使用【疾】撞飛滾石！',
+        subPrompt: '長按 G 騎馬把滾石撞偏出場外，並停留在中央大金圈外圍',
         accent: 'fire',
-        duration: 10.0,
-        coachHint: '長按 G【疾】上馬直接去撞碎場邊滾出的巨石，撞碎後順勢停在中央大金圈外圍！',
+        duration: 11.5,
+        coachHint: '長按 G【疾】上馬衝撞滾石把牠撞飛出場外，撞完順勢停在中央大金圈外圍！',
         onStart: () => {
           this.bossTargetX = 0;
           this.bossTargetZ = 0;
@@ -774,30 +854,62 @@ export class RaidEngine {
         onTick: (dt, p) => {
           this.xhVfx.updateCentralGoldCircle(p, this.elapsedTime);
           for (const b of this.xhBoulders) {
+            if (b.deflected) {
+              // Knocked-out boulder flies outward off the arena (real-game deflection!)
+              b.badgeSprite.visible = false;
+              b.x += b.vx * dt;
+              b.z += b.vz * dt;
+              b.mesh.position.set(b.x, 1.85, b.z);
+              const rockMesh = b.mesh.children[0];
+              if (rockMesh) {
+                rockMesh.rotation.x += dt * 7.5;
+                rockMesh.rotation.z += dt * 6.0;
+              }
+              if (Math.hypot(b.x, b.z) > ARENA_RADIUS + 5.5) {
+                b.mesh.visible = false;
+              }
+              continue;
+            }
             if (!b.alive) continue;
             b.x += b.vx * dt;
             b.z += b.vz * dt;
             b.mesh.position.set(b.x, 1.5, b.z);
-            b.mesh.rotation.x += dt * 2.8;
-            b.mesh.rotation.z += dt * 1.9;
+            const rockMesh = b.mesh.children[0];
+            if (rockMesh) {
+              rockMesh.rotation.x += dt * 2.8;
+              rockMesh.rotation.z += dt * 1.9;
+            }
+            this.xhVfx.updateBoulderBadge(b, this.player.x, this.player.z, getLang() === 'en' ? 'm' : '米');
 
-            // Player mounted smash
-            if (this.player.mounted && Math.hypot(this.player.x - b.x, this.player.z - b.z) < 3.4) {
+            const knockOut = (fromX: number, fromZ: number) => {
               b.alive = false;
-              b.mesh.visible = false;
+              b.deflected = true;
               b.laneMesh.visible = false;
+              // Deflect outward away from arena center / rider impact direction
+              let ox = b.x - fromX;
+              let oz = b.z - fromZ;
+              // Ensure outward radial component so it exits the arena cleanly
+              const radLen = Math.max(0.1, Math.hypot(b.x, b.z));
+              ox = ox * 0.45 + (b.x / radLen) * 1.2;
+              oz = oz * 0.45 + (b.z / radLen) * 1.2;
+              const oLen = Math.max(0.1, Math.hypot(ox, oz));
+              b.vx = (ox / oLen) * 28.0;
+              b.vz = (oz / oLen) * 28.0;
+            };
+
+            // Player mounted deflection
+            if (this.player.mounted && Math.hypot(this.player.x - b.x, this.player.z - b.z) < 3.4) {
+              knockOut(this.player.x, this.player.z);
               sound.playPhaseClear();
               this.vfx.spawnShockwave(b.x, b.z, 0xffa63b, 5.5, 0.5);
-              this.onToast({ text: '騎馬撞碎巨型滾石！記得停在中央大金圈外！', tone: 'good' });
+              this.onToast({ text: '成功將滾石撞飛出場外！記得停在中央大金圈外！', tone: 'good' });
               continue;
             }
-            // AI mounted smash
+            // AI mounted deflection
             for (const m of this.party) {
               if (m.isPlayer || !m.mounted) continue;
               if (Math.hypot(m.x - b.x, m.z - b.z) < 2.6) {
-                b.alive = false;
-                b.mesh.visible = false;
-                b.laneMesh.visible = false;
+                knockOut(m.x, m.z);
                 this.vfx.spawnShockwave(b.x, b.z, 0xffa63b, 4.5, 0.45);
                 break;
               }
@@ -816,20 +928,20 @@ export class RaidEngine {
               55,
               '爆岩衝擊',
               '倒數結束時仍停留在中央超大金圈內，遭重擊秒殺！',
-              '長按 G【疾】撞碎滾石後，務必停留在中央大金圈外圍安全區。'
+              '長按 G【疾】把滾石撞飛出場外後，務必停留在中央大金圈外圍安全區。'
             );
           } else if (remaining > 0) {
             this.damageRaid(
               remaining * 28,
               '爆岩衝擊',
-              `尚有 ${remaining} 顆滾石未被撞碎，引發全場震盪高傷！`,
-              '長按 G 上馬直接朝場邊滾石衝撞即可粉碎。'
+              `尚有 ${remaining} 顆滾石未被撞出場外，引發全場震盪高傷！`,
+              '長按 G 上馬直接撞擊場邊滾石即可將其撞偏出場外。'
             );
           } else {
             this.perfectCount++;
             this.damageBoss(1600);
             sound.playPhaseClear();
-            this.onToast({ text: '完美應對【爆岩衝擊】！滾石全毀且安全出圈！', tone: 'good' });
+            this.onToast({ text: '完美應對【爆岩衝擊】！滾石全數撞出場外且安全出圈！', tone: 'good' });
           }
         },
       });
@@ -842,8 +954,8 @@ export class RaidEngine {
         chapterTitle: ch,
         mechanicId: 'xh_share',
         name: '分攤',
-        prompt: '進入左側或右側金色分攤圈，並點按 G【御】舉盾分傷！',
-        subPrompt: '兩圈已分開站位，進圈點按 G【御】共同承傷',
+        prompt: '使用【御】分攤傷害！',
+        subPrompt: '雙金圈分開站位，站入左圈或右圈並點按 G【御】舉盾',
         accent: 'gold',
         duration: 8.0,
         coachHint: '快跑進左側或右側任一個金色圓圈內，倒數結束前「點按 G」開【御】舉起金盾！',
@@ -903,10 +1015,10 @@ export class RaidEngine {
         chapterTitle: ch,
         mechanicId: 'xh_chain',
         name: '鎖魂',
-        prompt: '長按 G【疾】朝鎖鏈隊友反方向衝至場邊，拉斷鎖鏈並出金圈！',
-        subPrompt: '徒步將受重度減速，須騎馬拉開 19 公尺即可拉斷',
+        prompt: '使用【疾】扯斷鐵鏈！',
+        subPrompt: '長按 G 騎馬朝隊友反方向衝至場邊拉斷鐵鏈，並撤出中央大金圈',
         accent: 'danger',
-        duration: 10.0,
+        duration: 11.0,
         coachHint: '看到身上的紅金鎖鏈了嗎？快「長按 G」上馬往鎖鏈隊友的反方向場邊狂奔，拉斷鎖鏈並出金圈！',
         onStart: () => {
           this.bossTargetX = 0;
@@ -915,6 +1027,7 @@ export class RaidEngine {
           this.xhVfx.showCentralGoldCircle(0, 0, 14.5, false);
           this.xhChainPartnerId = 'ai_1';
           this.xhChainBroken = false;
+          this.xhChainTickCooldown = 1.6;
           // Position partner close enough so chain starts intact
           const partner = this.party.find((m) => m.id === 'ai_1');
           if (partner) {
@@ -924,16 +1037,23 @@ export class RaidEngine {
           this.xhVfx.showChainLine();
           sound.playWarning();
         },
-        onTick: (_dt, p) => {
+        onTick: (dt, p) => {
           this.xhVfx.updateCentralGoldCircle(p, this.elapsedTime);
           this.controller.speedMultiplier = this.xhChainBroken ? 1 : 0.28;
+          if (!this.xhChainBroken) {
+            this.xhChainTickCooldown -= dt;
+            if (this.xhChainTickCooldown <= 0) {
+              this.xhChainTickCooldown = 1.6;
+              this.raidHp = Math.max(10, this.raidHp - 2);
+            }
+          }
           const partner = this.party.find((m) => m.id === this.xhChainPartnerId);
           if (partner) {
             const dist = Math.hypot(this.player.x - partner.x, this.player.z - partner.z);
             if (!this.xhChainBroken && dist >= 19.0) {
               this.xhChainBroken = true;
               this.controller.speedMultiplier = 1;
-              sound.playPhaseClear();
+              sound.playChainSnap();
               this.vfx.spawnShockwave(this.player.x, this.player.z, 0xffd154, 5.0, 0.45);
               this.onToast({ text: '赤金鎖鏈已拉斷！確保停在中央大金圈外！', tone: 'good' });
             }
@@ -984,11 +1104,11 @@ export class RaidEngine {
         chapterTitle: ch,
         mechanicId: 'xh_rainbow_arrow',
         name: '長虹貫日',
-        prompt: '站入正南無人紅光箭道點按 G【御】擋箭，隨即回中破盾！',
-        subPrompt: '隊友已擋住北／西／東三道，請攔截正南紅光箭道並擊破蕭翰護盾',
+        prompt: '使用【御】抵擋箭矢！',
+        subPrompt: '站入正南紅道並「面朝南方弓箭手」點按 G【御】撐 2.8 秒，再回中破盾',
         accent: 'danger',
-        duration: 14.0,
-        coachHint: '先站到場地正南方的紅光箭道上「點按 G」開【御】擋箭，箭道變綠攔截成功後立刻衝回場中左鍵破盾！',
+        duration: 16.0,
+        coachHint: '站到正南紅光箭道上，鏡頭面向南方弓箭手「點按 G【御】」撐過 2.8 秒擋箭，完成後按 Shift 收盾衝回場中破盾！',
         onStart: () => {
           this.bossTargetX = 0;
           this.bossTargetZ = 0;
@@ -998,10 +1118,13 @@ export class RaidEngine {
           this.xhArrowLanes = this.xhVfx.createArrowLanes(0, 0);
           this.xhArrowBlockedDuration = 0;
           this.xhArrowPlayerSuccess = false;
+          this.xhArrowBackWarnCooldown = 0;
+          this.xhArrowTickTimer = 0;
           sound.playWarning();
         },
         onTick: (dt) => {
-          // Check each lane for a shielding blocker & physically truncate beam right at their 【御】 shield!
+          this.xhArrowBackWarnCooldown = Math.max(0, this.xhArrowBackWarnCooldown - dt);
+          // Check each lane for a shielding blocker facing the archer & physically truncate beam right at their 【御】 shield!
           for (const lane of this.xhArrowLanes) {
             if (lane.id === 1 && this.xhArrowPlayerSuccess) {
               lane.blockedBy = 'player';
@@ -1014,19 +1137,36 @@ export class RaidEngine {
             let blocker: PartyMemberState | null = null;
             for (const m of this.party) {
               if (!m.shielding) continue;
-              if (lane.archerX === 0) {
-                const sameSide = Math.sign(m.z) === Math.sign(lane.archerZ);
-                if (sameSide && Math.abs(m.x) < 2.3 && Math.abs(m.z) > 2.2 && Math.abs(m.z) < 20.5) {
-                  blocker = m;
-                  break;
+              const inLane =
+                lane.archerX === 0
+                  ? Math.sign(m.z) === Math.sign(lane.archerZ) &&
+                    Math.abs(m.x) < 2.3 &&
+                    Math.abs(m.z) > 2.2 &&
+                    Math.abs(m.z) < 20.5
+                  : Math.sign(m.x) === Math.sign(lane.archerX) &&
+                    Math.abs(m.z) < 2.3 &&
+                    Math.abs(m.x) > 2.2 &&
+                    Math.abs(m.x) < 20.5;
+              if (!inLane) continue;
+
+              // Real-game 【御】 blocks archer arrows from the FRONT only!
+              const toArcherX = lane.archerX - m.x;
+              const toArcherZ = lane.archerZ - m.z;
+              const toLen = Math.max(0.1, Math.hypot(toArcherX, toArcherZ));
+              const facingDot =
+                Math.sin(m.yaw) * (toArcherX / toLen) + Math.cos(m.yaw) * (toArcherZ / toLen);
+              if (facingDot < 0.35) {
+                if (m.isPlayer && lane.id === 1 && this.xhArrowBackWarnCooldown <= 0) {
+                  this.xhArrowBackWarnCooldown = 1.8;
+                  this.onToast({
+                    text: '【御】必須「正面朝向南方弓箭手」舉盾才能擋箭！請按 Shift 轉身面向南邊再舉盾！',
+                    tone: 'warn',
+                  });
                 }
-              } else {
-                const sameSide = Math.sign(m.x) === Math.sign(lane.archerX);
-                if (sameSide && Math.abs(m.z) < 2.3 && Math.abs(m.x) > 2.2 && Math.abs(m.x) < 20.5) {
-                  blocker = m;
-                  break;
-                }
+                continue;
               }
+              blocker = m;
+              break;
             }
             lane.blockedBy = blocker ? blocker.id : null;
             if (blocker) {
@@ -1044,16 +1184,21 @@ export class RaidEngine {
             }
           }
 
-          // South lane (id === 1) player block confirmation
+          // South lane (id === 1) player sustained front-facing block confirmation (2.8s)
           const southLane = this.xhArrowLanes[1];
           if (southLane && southLane.blockedBy === 'player' && !this.xhArrowPlayerSuccess) {
             this.xhArrowBlockedDuration += dt;
-            if (this.xhArrowBlockedDuration >= 0.85) {
+            this.xhArrowTickTimer += dt;
+            if (this.xhArrowTickTimer >= 0.45) {
+              this.xhArrowTickTimer = 0;
+              sound.playShieldTick();
+            }
+            if (this.xhArrowBlockedDuration >= 2.8) {
               this.xhArrowPlayerSuccess = true;
               sound.playPhaseClear();
               this.vfx.spawnShockwave(this.player.x, this.player.z, 0x42e8a8, 5.2, 0.5);
               this.onToast({
-                text: '正南箭道擋箭成功！快衝回場中央左鍵集火擊破蕭翰護盾！',
+                text: '正南箭道正面擋箭完成！按 Shift 收盾衝回場中左鍵破盾！',
                 tone: 'good',
               });
             }
@@ -1169,7 +1314,7 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'firefly_pickup',
           name: '螢火',
-          prompt: '進入場中央【螢火金圈】獲取螢火狀態',
+          prompt: '進入光圈獲取螢火狀態！',
           subPrompt: '倒數結束時位於圈內即可獲得螢火（可用 1 次）',
           accent: 'fire',
           duration: 6.0,
@@ -1196,8 +1341,8 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'scream',
           name: '點燃燭台',
-          prompt: '靠近熄滅中的燭台按 [F] 點燃所有燭台',
-          subPrompt: '全數點燃後隨即進入尖嘯結算（未燃 ≥ 2 座將團滅）',
+          prompt: '在尖嘯前點燃所有燭台！',
+          subPrompt: '靠近熄滅燭台按 [F] 點燃｜未燃 ≥ 2 座將團滅',
           accent: 'fire',
           duration: 14.0,
           coachHint: '持有「螢火」（可用 1 次）後，請前往尚未點燃的燭台旁按 F 將其點亮。',
@@ -1290,7 +1435,7 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'dual_pickup',
           name: '冰晶 / 螢火',
-          prompt: '進入【冰晶圈】或【螢火圈】獲取對應屬性',
+          prompt: '進入攻擊範圍獲取對應屬性狀態！',
           subPrompt: '藍霜為冰晶（熄滅）｜暖火為螢火（點燃）；取得後請先保留',
           accent: 'ice',
           duration: 6.0,
@@ -1318,8 +1463,8 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'moon_wave',
           name: '冰瑩·月',
-          prompt: '熄滅左側燭台，點燃右側燭台！（勿看 ✓/✗）',
-          subPrompt: '面向畫屏：左 3 座熄滅、右 3 座點燃；無須動手請保留屬性',
+          prompt: '熄滅左側燭台，點燃右側燭台！',
+          subPrompt: '勿看 ✓/✗！面向畫屏：左 3 座熄滅、右 3 座點燃',
           accent: 'danger',
           duration: 14.0,
           coachHint: '冰瑩·月請勿看 ✓/✗：持冰者熄滅左側燃燒燭台，持火者點燃右側熄滅燭台；若本側狀態皆對請保留屬性。',
@@ -1350,12 +1495,18 @@ export class RaidEngine {
               }
             });
 
+            // Real-game Moon Wave grants 【螢火】 to left-side players and 【冰晶】 to right-side players for the upcoming Candle Check!
+            for (const m of this.party) {
+              m.buff = m.x < 0 ? 'fire' : 'ice';
+            }
+            sound.playBuffPickup(this.player.x < 0 ? 'fire' : 'ice');
+
             if (wrongCount === 0) {
               this.perfectCount++;
               this.damageBoss(1400);
               sound.playPhaseClear();
               this.onToast({
-                text: '完美【左滅右燃】！月波安全翻轉左右燭台，接著看 ✓/✗ 調整！',
+                text: `完美【左滅右燃】！你在${this.player.x < 0 ? '左側自動獲得【螢火】（去點右側 ✗）' : '右側自動獲得【冰晶】（去滅左側 ✗）'}！`,
                 tone: 'good',
               });
             } else if (wrongCount >= 3) {
@@ -1380,11 +1531,11 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'candle_verify',
           name: '操作燭台',
-          prompt: '在檢測前操作燭台狀態！（依 ✓/✗ 修正）',
-          subPrompt: '剩餘持冰者熄滅左側 ✗｜剩餘持火者點燃右側 ✗',
+          prompt: '在檢測前操作燭台狀態！',
+          subPrompt: '月波已補發「左火右冰」｜交叉修正：持火點右側 ✗、持冰滅左側 ✗',
           accent: 'gold',
           duration: 14.0,
-          coachHint: '月波後左側全燃、右側全滅，此時依 ✗ 修正：仍持冰者熄滅左側 ✗，仍持火者點燃右側 ✗。',
+          coachHint: '月波結束已自動補發屬性（左半場拿螢火、右半場拿冰晶）！依 ✗ 交叉修正：持火點燃右側 ✗，持冰熄滅左側 ✗。',
           onStart: () => {
             sound.playWarning();
           },
@@ -1400,7 +1551,7 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'candle_verify',
           name: '畫屏印證・燭台',
-          prompt: '畫屏即將檢驗全場燭台狀態！',
+          prompt: '即將檢測燭台狀態是否有誤！',
           subPrompt: '3 座以上為 ✗ 將直接團滅',
           accent: 'gold',
           duration: 4.0,
@@ -1482,7 +1633,7 @@ export class RaidEngine {
           mechanicId: 'fan_wave',
           name: '冰瑩·扇',
           prompt: '部分燭台狀態改變！',
-          subPrompt: '留意扇形命中後的最新 ✓/✗',
+          subPrompt: '閃開紅光扇形，並留意命中後的最新 ✓/✗',
           accent: 'danger',
           duration: 4.0,
           coachHint: '扇形攻擊會隨機翻轉幾個燭台的燃滅狀態，先躲開扇形紅光並觀察最新 ✓/✗。',
@@ -1540,8 +1691,8 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'candle_verify',
           name: '畫屏印證・燭台',
-          prompt: '結算全場燭台狀態！',
-          subPrompt: '錯誤燭台數 ≥ 3 將直接團滅',
+          prompt: '即將檢測燭台狀態是否有誤！',
+          subPrompt: '3 座以上為 ✗ 將直接團滅',
           accent: 'gold',
           duration: 4.0,
           coachHint: '結算中！只要全場 ✗ 燭台少於 3 座就能安全過關！',
@@ -1591,10 +1742,10 @@ export class RaidEngine {
           mechanicId: 'orb_block_all',
           name: '冰瑩·珠（全擋）',
           prompt: '阻擋攻擊燭台的彈道！',
-          subPrompt: '每條紅線都必須有人站在線上擋住（按右鍵 / E / G 可帥氣卸勢！）',
+          subPrompt: '每條紅線都須有 1 人站在線上擋住（站著就能擋，按右鍵 / E 卸勢可免傷）',
           accent: 'danger',
           duration: 7.0,
-          coachHint: '提示是「阻擋攻擊燭台的彈道」！快找沒人擋的「紅色光線」站上去（線變青綠色代表已擋住），可按 E/G 卸勢！',
+          coachHint: '提示是「阻擋攻擊燭台的彈道」！找沒人擋的「紅色光線」站上去（線變青綠色即攔截成功），實戰可順手按 E 卸勢免傷。',
           onStart: () => {
             this.orbLines = this.candles.map((c) => ({
               candleId: c.id,
@@ -1646,7 +1797,7 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'orb_block_correct',
           name: '冰瑩·珠（只擋正確）',
-          prompt: '為狀態正確（✓）的燭台阻擋彈道！',
+          prompt: '為狀態正確的燭台阻擋彈道！',
           subPrompt: '只站在連向 ✓ 燭台的紅線上｜千萬別擋 ✗ 燭台，讓飛彈把 ✗ 翻成 ✓！',
           accent: 'gold',
           duration: 7.0,
@@ -1673,8 +1824,8 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'candle_verify',
           name: '畫屏印證・燭台',
-          prompt: '結算全場燭台狀態！',
-          subPrompt: '錯誤燭台數 ≥ 3 將直接團滅',
+          prompt: '即將檢測燭台狀態是否有誤！',
+          subPrompt: '3 座以上為 ✗ 將直接團滅',
           accent: 'gold',
           duration: 4.0,
           coachHint: '結算中！只要正確擋住 ✓ 並放生 ✗，全場就會完美全對！',
@@ -1697,10 +1848,10 @@ export class RaidEngine {
           mechanicId: 'ice_dance',
           name: '冰舞',
           prompt: '離思賦熄滅全場燭台，進入壓軸詩文階段！',
-          subPrompt: '準備破盾與清理藤蔓',
+          subPrompt: '準備破盾與清理白綾',
           accent: 'ice',
           duration: 2.2,
-          coachHint: '最後大機制！等下先幫打 Boss 護盾、清掉燭台上的綠色藤蔓，再拿螢火點燭拿文字！',
+          coachHint: '最後大機制！等下先幫打 Boss 護盾、清掉燭台上的白色水袖，再拿螢火點燭拿文字！',
           onStart: () => {
             this.bossTargetX = 0;
             this.bossTargetZ = 0;
@@ -1725,21 +1876,45 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'sleeve_dance',
           name: '水袖舞',
-          prompt: '擊破首領護盾阻止燭台被纏繞！（限時 20 秒）',
-          subPrompt: '靠近綠色藤蔓燭台按 F 或左鍵斬斷；靠近離思賦左鍵攻擊破盾',
+          prompt: '擊破首領護盾阻止燭台被纏繞！',
+          subPrompt: '限時 20 秒｜先左鍵破盾，再靠近被白綾纏繞的燭台按 F / 左鍵清理',
           accent: 'ice',
           duration: 20.0,
-          coachHint: '有 20 秒！先清掉綠色藤蔓燭台（按 F / 左鍵），再靠近離思賦狂點左鍵破盾，完成會自動進下一段！',
+          coachHint: '照實戰順序：先貼近離思賦按住左鍵破護盾（否則會不斷多纏燭台），破盾後再去清被白綾纏繞的燭台！',
           onStart: () => {
             this.bossShield = this.bossMaxShield;
-            // Wrap 3 candles in vines
-            [1, 3, 5].forEach((id) => {
-              this.candles[id].hasVines = true;
-              this.candles[id].vineHp = 100;
-            });
+            this.sleeveVineTimer = 0;
+            this.sleeveShieldBrokenNotified = false;
+            // Start with 1 wrapped candle; Boss keeps wrapping more while shield stays up!
+            this.candles[1].hasVines = true;
+            this.candles[1].vineHp = 100;
             sound.playWarning();
           },
-          onTick: () => {
+          onTick: (dt) => {
+            if (this.bossShield > 0) {
+              this.sleeveVineTimer += dt;
+              if (this.sleeveVineTimer >= 3.5) {
+                this.sleeveVineTimer = 0;
+                const candidate = this.candles.find((c) => !c.hasVines);
+                if (candidate) {
+                  candidate.hasVines = true;
+                  candidate.vineHp = 100;
+                  this.vfx.spawnShockwave(candidate.x, candidate.z, 0x45e5c8, 4.0, 0.45);
+                  this.onToast({
+                    text: `離思賦護盾未破，水袖又纏繞了 ${candidate.label}！優先集火破盾！`,
+                    tone: 'warn',
+                  });
+                }
+              }
+            } else if (!this.sleeveShieldBrokenNotified) {
+              this.sleeveShieldBrokenNotified = true;
+              sound.playPhaseClear();
+              this.onToast({
+                text: '離思賦護盾已破，停止纏繞！快清理剩餘白綾燭台（靠近按 F / 左鍵）！',
+                tone: 'good',
+              });
+            }
+
             // Early advance if both shield broken AND all vines cleared!
             const anyVines = this.candles.some((c) => c.hasVines);
             if (this.bossShield <= 0 && !anyVines && this.currentStep) {
@@ -1752,13 +1927,13 @@ export class RaidEngine {
               this.perfectCount++;
               this.damageBoss(1500);
               sound.playPhaseClear();
-              this.onToast({ text: '水袖舞破盾＆清藤成功！準備拿螢火點燭領詩文！', tone: 'good' });
+              this.onToast({ text: '水袖舞破盾＆清白綾成功！準備拿螢火點燭領詩文！', tone: 'good' });
             } else {
               this.damageRaid(
                 28,
                 '水袖舞',
-                `水袖舞未完全破除（剩餘護盾 ${Math.round((this.bossShield / this.bossMaxShield) * 100)}%、藤蔓 ${leftVines} 座）！`,
-                '靠近藤蔓燭台按 F 可迅速清除藤蔓，再靠近 Boss 按左鍵協助隊友破盾。'
+                `水袖舞未完全破除（剩餘護盾 ${Math.round((this.bossShield / this.bossMaxShield) * 100)}%、白綾纏繞 ${leftVines} 座）！`,
+                '先集火按住左鍵打破離思賦護盾，再靠近被白綾纏繞的燭台按 F 或左鍵清除。'
               );
             }
             this.bossShield = 0;
@@ -1773,7 +1948,7 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'firefly_pickup',
           name: '螢火',
-          prompt: '進入場中央【螢火金圈】獲取螢火狀態！',
+          prompt: '進入光圈獲取螢火狀態！',
           subPrompt: '讀條 6 秒結束時站在圈內即可拿到螢火',
           accent: 'fire',
           duration: 6.0,
@@ -1845,8 +2020,8 @@ export class RaidEngine {
           chapterTitle: ch,
           mechanicId: 'poem_verify',
           name: '畫屏印證・詩文',
-          prompt: '持有文字站到正確位置！（上帝視角）',
-          subPrompt: '右列上句・左列下句（站進對應白色發光字格）',
+          prompt: '持有文字站到正確位置！',
+          subPrompt: '上帝視角：右列上句・左列下句（站進對應白色發光字格）',
           accent: 'gold',
           duration: 12.0,
           coachHint: '',
@@ -1857,7 +2032,7 @@ export class RaidEngine {
             this.vfx.setPoemSlots(this.poemSlots);
             if (this.currentStep) {
               this.currentStep.coachHint = this.player.poemChar
-                ? `你頭頂的字是「${this.player.poemChar}」！看清楚俯視圖上金色框標記的「${this.player.poemChar}」位置，用 WASD 走進去站好！`
+                ? `你頭頂的字是「${this.player.poemChar}」！看清楚俯視圖上白色發光字格「${this.player.poemChar}」，用 WASD 走進去站好！`
                 : '確認所有詩文空位皆已有人站定！';
             }
             sound.playWarning();
@@ -2126,6 +2301,38 @@ export class RaidEngine {
   }
 
   private resolveFanWave() {
+    // Check if player is standing inside any red fan sector on detonation
+    const pdx = this.player.x - this.bossX;
+    const pdz = this.player.z - this.bossZ;
+    const pDist = Math.hypot(pdx, pdz);
+    const pAngle = Math.atan2(pdz, pdx);
+    let playerInFan = false;
+    if (pDist > 1.2 && pDist <= 21.5) {
+      for (const f of this.fanAttacks) {
+        let diff = pAngle - f.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= 0.3) {
+          playerInFan = true;
+          break;
+        }
+      }
+    }
+    if (playerInFan) {
+      if (this.player.parrying) {
+        sound.playParry();
+        this.vfx.spawnShockwave(this.player.x, this.player.z, 0xffe47a, 3.8, 0.4);
+        this.onToast({ text: '卸勢擋下【冰瑩·扇】紅光扇形！', tone: 'good' });
+      } else if (!this.player.dashing) {
+        this.damageRaid(
+          12,
+          '冰瑩·扇',
+          '未閃避紅光扇形攻擊，承受扇形傷害！',
+          '見到紅光扇形請側移閃開，或按右鍵 / E 卸勢抵擋。'
+        );
+      }
+    }
+
     for (const f of this.fanAttacks) {
       const c = this.candles[f.candleId];
       if (!c) continue;
@@ -2225,7 +2432,11 @@ export class RaidEngine {
         this.damageBoss(1200);
         sound.playPhaseClear();
         this.onToast({
-          text: playerBlockedWell ? '完美擋下彈道（卸勢成功）！全場零引爆！' : '全場彈道皆成功攔截！',
+          text: playerBlockedWell
+            ? this.player.parrying
+              ? '完美站線攔截彈道（無傷卸勢）！全場零引爆！'
+              : '完美站線攔截彈道！全場零引爆！'
+            : '全場彈道皆成功攔截！',
           tone: 'good',
         });
       } else if (unblockedCount >= 3) {
@@ -2316,7 +2527,7 @@ export class RaidEngine {
 
   // ==================== PLAYER & AI INTERACTIONS ====================
 
-  private findNearestCandle(x: number, z: number, maxDist = 3.2): CandleState | null {
+  private findNearestCandle(x: number, z: number, maxDist = 3.8): CandleState | null {
     let best: CandleState | null = null;
     let bestD = maxDist;
     for (const c of this.candles) {
@@ -2337,17 +2548,17 @@ export class RaidEngine {
       if (
         (step.mechanicId === 'xh_apocalypse' || step.mechanicId === 'xh_rainbow_arrow') &&
         this.bossShield > 0 &&
-        Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 6.2
+        Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 7.0
       ) {
         return t('[左鍵 / F] 集火擊破蕭翰護盾', '[Left-Click / F] Break Xiao Han Shield');
       }
       return null;
     }
 
-    const c = this.findNearestCandle(this.player.x, this.player.z, 3.4);
+    const c = this.findNearestCandle(this.player.x, this.player.z, 3.8);
     if (c) {
       const standName = getLang() === 'en' ? `Stand #${c.id + 1}` : c.label;
-      if (c.hasVines) return t(`[F] 斬斷 ${c.label} 藤蔓`, `[F] Cut ribbons on ${standName}`);
+      if (c.hasVines) return t(`[F] 斬斷 ${c.label} 白綾`, `[F] Cut silk ribbons on ${standName}`);
       if (this.player.buff === 'fire') {
         return c.lit
           ? t(
@@ -2370,7 +2581,7 @@ export class RaidEngine {
     }
 
     if (step.mechanicId === 'sleeve_dance' && this.bossShield > 0) {
-      if (Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 5.5) {
+      if (Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 7.0) {
         return t('[左鍵 / F] 攻擊打破離思賦護盾', '[Left-Click / F] Break Gilded Lament Shield');
       }
     }
@@ -2384,16 +2595,16 @@ export class RaidEngine {
     if (this.activeBoss === 'xiaohan') {
       if (
         this.bossShield > 0 &&
-        Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 6.2
+        Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 7.0
       ) {
         this.handlePlayerAttack();
       }
       return;
     }
 
-    const c = this.findNearestCandle(this.player.x, this.player.z, 3.4);
+    const c = this.findNearestCandle(this.player.x, this.player.z, 3.8);
     if (c) {
-      // Clear vines during 水袖舞
+      // Clear white silk ribbons during 水袖舞
       if (c.hasVines) {
         this.damageVine(c, 55, true);
         this.charVisuals.get('player')?.triggerAttackAnim();
@@ -2412,7 +2623,7 @@ export class RaidEngine {
     if (
       this.currentStep?.mechanicId === 'sleeve_dance' &&
       this.bossShield > 0 &&
-      Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 5.5
+      Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ) <= 7.0
     ) {
       this.handlePlayerAttack();
     }
@@ -2422,8 +2633,8 @@ export class RaidEngine {
     if (!this.running || this.paused || this.ended) return;
     this.charVisuals.get('player')?.triggerAttackAnim();
 
-    // Attack nearby vine candle
-    const c = this.findNearestCandle(this.player.x, this.player.z, 3.6);
+    // Attack nearby silk-bound candle
+    const c = this.findNearestCandle(this.player.x, this.player.z, 4.0);
     if (c && c.hasVines) {
       this.damageVine(c, 45, true);
       return;
@@ -2431,7 +2642,7 @@ export class RaidEngine {
 
     // Attack boss (breaks shield during 水袖舞 / 毀天滅地 / 長虹貫日, or deals light chip DPS)
     const distBoss = Math.hypot(this.player.x - this.bossX, this.player.z - this.bossZ);
-    if (distBoss <= 6.2) {
+    if (distBoss <= 7.0) {
       const fxCol = this.activeBoss === 'xiaohan' ? 0xffb347 : 0x9cf7ff;
       if (this.bossShield > 0) {
         this.bossShield = Math.max(0, this.bossShield - 105);
@@ -2452,7 +2663,7 @@ export class RaidEngine {
 
   private handlePlayerParry() {
     if (!this.running || this.paused || this.ended) return;
-    this.vfx.spawnShockwave(this.player.x, this.player.z, 0xffe47a, 2.6, 0.35);
+    this.vfx.spawnShockwave(this.player.x, this.player.z, 0xfff2cc, 2.0, 0.24);
   }
 
   private handleSpecialYu() {
@@ -2470,13 +2681,13 @@ export class RaidEngine {
     candle.vineHp = Math.max(0, candle.vineHp - dmg);
     if (byPlayer) {
       sound.playAttack();
-      this.vfx.spawnShockwave(candle.x, candle.z, 0x22e3a1, 3.2, 0.3);
+      this.vfx.spawnShockwave(candle.x, candle.z, 0xbceeff, 3.2, 0.3);
     }
     if (candle.vineHp <= 0) {
       candle.hasVines = false;
       if (byPlayer) {
         sound.playPhaseClear();
-        this.onToast({ text: `已清除 ${candle.label} 的藤蔓！`, tone: 'good' });
+        this.onToast({ text: `已清除 ${candle.label} 的白綾！`, tone: 'good' });
       }
     }
   }
@@ -2538,6 +2749,7 @@ export class RaidEngine {
   // ==================== LOOP & SEQUENCING ====================
 
   private advanceStep() {
+    const prevChapter = this.currentStep?.chapterIndex ?? -1;
     this.stepIdx++;
     if (this.stepIdx >= this.timeline.length) {
       const msg =
@@ -2550,6 +2762,11 @@ export class RaidEngine {
 
     this.currentStep = this.timeline[this.stepIdx];
     this.stepElapsed = 0;
+    this.lastCountdownSec = 99;
+    // Reset Boss 2 shared G cooldown between phases (simulates normal DPS filler between mechanics in real raid!)
+    if (this.activeBoss === 'xiaohan' && prevChapter !== -1 && this.currentStep.chapterIndex !== prevChapter) {
+      this.controller.resetSpecialCooldown();
+    }
     this.currentStep.onStart();
   }
 
@@ -2573,19 +2790,19 @@ export class RaidEngine {
         tx = Math.cos(a) * 15.2;
         tz = Math.sin(a) * 15.2;
         if (Math.hypot(ai.x, ai.z) > 12.6) wantShield = true;
-      } else if (mech === 'xh_狂煞_bathfire') {
-        if (this.stepElapsed < 5.0) {
-          tx = ((idx % 3) - 1) * 1.4;
-          tz = 5.5 + Math.floor(idx / 3) * 2.2;
+      } else if (mech === 'xh_frenzy_slash') {
+        // Retreat to South spawn center crescent (outside massive golden circle & away from side fire)
+        tx = ((idx % 3) - 1) * 1.4;
+        tz = 17.5 + Math.floor(idx / 3) * 1.4;
+      } else if (mech === 'xh_bathfire') {
+        // Immediately mount 【疾】 and ride through fire to behind Xiao Han (North sanctuary)
+        wantMount = true;
+        if (ai.z > -8) {
+          tx = 4.5 + (idx % 3) * 1.2;
+          tz = -15.5;
         } else {
-          wantMount = true;
-          if (ai.z > -8) {
-            tx = 7.2 + (idx % 3) * 1.2;
-            tz = -15.5;
-          } else {
-            tx = ((idx % 5) - 2) * 2.1;
-            tz = -15.8 - Math.floor(idx / 5) * 1.6;
-          }
+          tx = ((idx % 5) - 2) * 2.1;
+          tz = -15.8 - Math.floor(idx / 5) * 1.5;
         }
       } else if (mech === 'xh_apocalypse') {
         const a = (idx / 9) * Math.PI * 2;
@@ -2637,15 +2854,15 @@ export class RaidEngine {
           tz = Math.sin(a) * 17.5;
         }
       } else if (mech === 'xh_rainbow_arrow') {
-        if (idx === 0 && this.stepElapsed < 8.0) {
+        if (idx === 0 && this.stepElapsed < 9.5) {
           tx = 0;
           tz = -11.5;
           if (Math.hypot(ai.x - tx, ai.z - tz) < 1.8) wantShield = true;
-        } else if (idx === 2 && this.stepElapsed < 8.0) {
+        } else if (idx === 2 && this.stepElapsed < 9.5) {
           tx = -11.5;
           tz = 0;
           if (Math.hypot(ai.x - tx, ai.z - tz) < 1.8) wantShield = true;
-        } else if (idx === 3 && this.stepElapsed < 8.0) {
+        } else if (idx === 3 && this.stepElapsed < 9.5) {
           tx = 11.5;
           tz = 0;
           if (Math.hypot(ai.x - tx, ai.z - tz) < 1.8) wantShield = true;
@@ -2654,7 +2871,7 @@ export class RaidEngine {
           tx = Math.cos(a) * 3.8;
           tz = Math.sin(a) * 3.8;
           if (this.bossShield > 0 && Math.hypot(ai.x, ai.z) < 5.5) {
-            this.bossShield = Math.max(0, this.bossShield - 6.8 * dt);
+            this.bossShield = Math.max(0, this.bossShield - 8.2 * dt);
           }
         }
       }
@@ -2665,12 +2882,15 @@ export class RaidEngine {
       const dx = tx - ai.x;
       const dz = tz - ai.z;
       const dist = Math.hypot(dx, dz);
-      const speed = wantMount ? 17.5 : wantShield ? 4.0 : 9.2;
+      const speed = wantMount ? 17.5 : wantShield ? 0 : 9.2;
       if (dist > 0.35) {
         const step = Math.min(dist, speed * dt);
         ai.x += (dx / dist) * step;
         ai.z += (dz / dist) * step;
         ai.yaw = Math.atan2(dx, dz);
+      } else if (mech === 'xh_rainbow_arrow' && wantShield) {
+        // Face OUTWARD toward the outer archer so front 【御】 blocks arrows!
+        ai.yaw = Math.atan2(ai.x, ai.z);
       } else {
         ai.yaw = Math.atan2(this.bossX - ai.x, this.bossZ - ai.z);
       }
@@ -2701,6 +2921,18 @@ export class RaidEngine {
       if (this.currentStep) {
         this.stepElapsed += dt;
         const progress = Math.min(1, this.stepElapsed / this.currentStep.duration);
+        const rem = Math.max(0, this.currentStep.duration - this.stepElapsed);
+        const remCeil = Math.ceil(rem);
+        if (
+          remCeil <= 3 &&
+          remCeil >= 1 &&
+          remCeil < this.lastCountdownSec &&
+          this.currentStep.duration >= 4.0 &&
+          this.currentStep.accent !== 'neutral'
+        ) {
+          this.lastCountdownSec = remCeil;
+          sound.playCountdownTick(remCeil === 1);
+        }
         this.currentStep.onTick?.(dt, progress);
 
         if (this.stepElapsed >= this.currentStep.duration) {
@@ -2876,10 +3108,18 @@ export class RaidEngine {
       specialHoldProgress: this.controller.specialHoldProgress,
       yuCooldown: this.controller.yuCooldown,
       jiCooldown: this.controller.jiCooldown,
+      yuRemaining: this.controller.yuTimer,
+      yuDuration: PlayerController.YU_DURATION,
       yuActive: Boolean(this.player.shielding),
       jiActive: Boolean(this.player.mounted),
       chainBroken: this.xhChainBroken,
       bouldersRemaining: this.xhBoulders.filter((b) => b.alive).length,
+      arrowBlockProgress:
+        step?.mechanicId === 'xh_rainbow_arrow'
+          ? this.xhArrowPlayerSuccess
+            ? 1
+            : Math.min(1, this.xhArrowBlockedDuration / 2.8)
+          : undefined,
 
       overheadCamera: step?.mechanicId === 'poem_verify',
       pointerLocked: this.controller.pointerLocked,

@@ -143,12 +143,12 @@ export function getGuideDiagramSvg(sectionId: string): string {
           ${drawCandleNode(116, 66, '6', false)}
 
           <g transform="translate(300, 0)">
-            ${arenaBase(t('階段 B：月波後操作燭台（才看 ✗ 修正）', 'Step B: Post-Wave Fix (Follow ✗ Now)'), 300, 230)}
+            ${arenaBase(t('階段 B：月波後補發「左火右冰」交叉修 ✗', 'Step B: Post-Wave (L=Fire, R=Ice → Cross Fix ✗)'), 300, 230)}
             <line x1="150" y1="32" x2="150" y2="208" stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 3" />
             <text x="114" y="114" text-anchor="middle" font-size="8.8" font-weight="700" fill="#b3f2ff">${t('左全燃', 'Left Lit')}</text>
-            <text x="114" y="128" text-anchor="middle" font-size="8" fill="#e6f7ff">${t('餘冰滅 ✗', 'Ice → ✗')}</text>
+            <text x="114" y="128" text-anchor="middle" font-size="8" fill="#e6f7ff">${t('持冰滅 ✗', 'Ice → ✗')}</text>
             <text x="186" y="114" text-anchor="middle" font-size="8.8" font-weight="700" fill="#ffd9a8">${t('右全滅', 'Right Off')}</text>
-            <text x="186" y="128" text-anchor="middle" font-size="8" fill="#fff2db">${t('餘火點 ✗', 'Fire → ✗')}</text>
+            <text x="186" y="128" text-anchor="middle" font-size="8" fill="#fff2db">${t('持火點 ✗', 'Fire → ✗')}</text>
             ${drawCandleNode(184, 66, '1', false, 'ok')}
             ${drawCandleNode(214, 120, '2', false, 'bad')}
             ${drawCandleNode(184, 174, '3', false, 'ok')}

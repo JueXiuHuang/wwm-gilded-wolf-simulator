@@ -120,12 +120,12 @@ export function getXiaoHanDiagramSvg(sectionId: string): string {
           </g>
           <text x="106" y="48" font-size="11.5" font-weight="700" fill="#a83b1e">${t('左半菱形・長按 G【疾】', 'Hold G [Dash] · Left')}</text>
           <text x="106" y="70" font-size="9.5" fill="#4f483e">${t('• 橘紅底＋奔馬剪影', '• Orange horse icon')}</text>
-          <text x="106" y="89" font-size="9.5" fill="#4f483e">${t('• 按住 ≥ 0.25 秒喚馬衝刺', '• Hold ≥0.25s to mount')}</text>
-          <text x="106" y="108" font-size="9.5" fill="#4f483e">${t('• 高速奔馳＋免疫火海灼燒', '• Fast + fire immune')}</text>
+          <text x="106" y="89" font-size="9.5" fill="#4f483e">${t('• 按住 ≥ 0.2 秒喚馬衝刺', '• Hold ≥0.2s to mount')}</text>
+          <text x="106" y="108" font-size="9.5" fill="#4f483e">${t('• 高速前衝＋免疫火海灼燒', '• Fast + fire immune')}</text>
           <line x1="18" y1="136" x2="274" y2="136" stroke="#cfc6b6" />
-          <text x="18" y="158" font-size="10.5" font-weight="700" fill="#a8431b">${t('適用機制', 'Use For')}</text>
-          <text x="18" y="178" font-size="9.2" fill="#2e2a24">${t('1. 狂煞浴火：騎馬穿火繞至蕭翰身後', '1. Blazing Path: Cross fire behind boss')}</text>
-          <text x="18" y="197" font-size="9.2" fill="#2e2a24">${t('2. 爆岩衝擊：騎馬撞碎滾石並出圈', '2. Boulder Impact: Smash rocks & exit')}</text>
+          <text x="18" y="158" font-size="10.5" font-weight="700" fill="#a8431b">${t('適用機制（與御共用 10s 冷卻）', 'Use For (10s shared CD)')}</text>
+          <text x="18" y="178" font-size="9.2" fill="#2e2a24">${t('1. 浴火行：騎馬穿火越金線繞至王身後', '1. Blazing Path: Cross fire behind boss')}</text>
+          <text x="18" y="197" font-size="9.2" fill="#2e2a24">${t('2. 爆岩衝擊：騎馬把滾石撞飛出場外', '2. Boulder Impact: Deflect rocks out')}</text>
           <text x="18" y="216" font-size="9.2" fill="#2e2a24">${t('3. 鎖魂：朝隊友反方向衝刺拉斷鎖鏈', '3. Soul Shackles: Dash opposite to snap')}</text>
 
           <!-- Right card: Tap G = Guard -->
@@ -183,34 +183,106 @@ export function getXiaoHanDiagramSvg(sectionId: string): string {
 
     case 'xh_slash':
       return `
-        <svg viewBox="0 0 600 230" class="tactical-svg" role="img" aria-label="${t('狂煞滅斬浴火行與毀天滅地站位圖', 'Frenzy Slash and Cataclysm')}">
-          ${desertBase(t('狂煞滅斬＋浴火行：先站中路再長按 G 繞背', 'Frenzy Slash: Center → Hold G Behind Boss'), 300, 230)}
-          <path d="M68 92 L232 92 A86 86 0 0 1 68 92 Z" fill="rgba(235,156,42,0.34)" stroke="#f5be49" stroke-width="1.5" />
-          <rect x="74" y="114" width="44" height="62" fill="rgba(235,74,36,0.45)" rx="4" />
-          <rect x="182" y="114" width="44" height="62" fill="rgba(235,74,36,0.45)" rx="4" />
-          <path d="M104 46 A80 80 0 0 1 196 46 L196 68 L104 68 Z" fill="rgba(68,214,162,0.34)" stroke="#5ee8b6" stroke-width="1.5" />
-          <text x="150" y="56" text-anchor="middle" font-size="8.5" font-weight="700" fill="#d6ffef">${t('王身後安全區', 'Safe Behind Boss')}</text>
-          <circle cx="150" cy="78" r="9" fill="#291a14" stroke="#e05842" stroke-width="2" />
-          <text x="150" y="81" text-anchor="middle" font-size="8" font-weight="700" fill="#ffd9c4">${t('王', 'B')}</text>
-          <path d="M150 176 Q178 124 166 58" fill="none" stroke="#ffe17d" stroke-width="2.6" stroke-dasharray="5 3" />
-          <text x="150" y="188" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">${t('先站中路 → 長按 G【疾】', 'Center → Hold G [Dash]')}</text>
+        <svg viewBox="0 0 600 235" class="tactical-svg" role="img" aria-label="${t('狂煞滅斬、浴火行與毀天滅地三步圖解', 'Frenzy Slash, Blazing Path, and Cataclysm 3-step schematic')}">
+          <defs>
+            <clipPath id="xh_s1_clip"><circle cx="96" cy="116" r="64" /></clipPath>
+            <clipPath id="xh_s2_clip"><circle cx="300" cy="116" r="64" /></clipPath>
+            <clipPath id="xh_s3_clip"><circle cx="504" cy="116" r="64" /></clipPath>
+            <marker id="xh_arr_gold" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 1 L9 5 L0 9 Z" fill="#ffe17d" />
+            </marker>
+            <marker id="xh_arr_fire" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M0 1 L9 5 L0 9 Z" fill="#ff9e66" />
+            </marker>
+            <marker id="xh_arr_atk" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M0 1 L9 5 L0 9 Z" fill="#7ff2c4" />
+            </marker>
+          </defs>
 
-          <g transform="translate(300, 0)">
-            ${desertBase(t('毀天滅地：抵達身後全員集火破護盾', 'Cataclysm: Burn Boss Shield (12s)'), 300, 230)}
-            <circle cx="150" cy="96" r="22" fill="rgba(235,70,54,0.28)" stroke="#ff8266" stroke-width="2.4" />
-            <circle cx="150" cy="96" r="10" fill="#291a14" stroke="#e05842" stroke-width="2" />
-            <text x="150" y="99" text-anchor="middle" font-size="8" font-weight="700" fill="#ffd9c4">${t('王', 'B')}</text>
-            <text x="150" y="64" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffdf9e">${t('金錢鎖護盾（12 秒）', 'Cataclysm Shield (12s)')}</text>
-            <text x="150" y="148" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${t('全員緊貼集火破盾', 'All DPS Break Shield')}</text>
-            <text x="150" y="164" text-anchor="middle" font-size="9" fill="#ffc4ba">${t('倒數未破直接團滅', 'Unbroken = Instant Wipe')}</text>
+          <!-- STEP 1: 狂煞滅斬 — Massive golden circle over Boss; ONLY South-center crescent is safe! -->
+          <rect x="0" y="0" width="192" height="235" fill="#eae5da" rx="4" />
+          <rect x="10" y="10" width="172" height="22" rx="3" fill="#8f3018" />
+          <text x="96" y="25" text-anchor="middle" font-size="10.2" font-weight="700" fill="#fff0d9">${t('① 狂煞滅斬：退南側中路', '1. Frenzy Slash: South Safe')}</text>
+
+          <circle cx="96" cy="116" r="64" fill="#47281a" stroke="#d95b2b" stroke-width="2.5" />
+          <g clip-path="url(#xh_s1_clip)">
+            <!-- Giant golden kill circle centered near Boss (96, 94), r=56 -> leaves clean sand crescent far South! -->
+            <circle cx="96" cy="94" r="56" fill="rgba(242,168,42,0.42)" stroke="#ffe066" stroke-width="2.2" />
+            <!-- Left & Right creeping fire walls -->
+            <rect x="30" y="114" width="44" height="68" fill="rgba(235,64,28,0.68)" />
+            <rect x="118" y="114" width="44" height="68" fill="rgba(235,64,28,0.68)" />
+            <line x1="74" y1="114" x2="74" y2="182" stroke="#ff944d" stroke-width="1.4" stroke-dasharray="3 2" />
+            <line x1="118" y1="114" x2="118" y2="182" stroke="#ff944d" stroke-width="1.4" stroke-dasharray="3 2" />
+            <!-- Inward fire arrows -->
+            <line x1="52" y1="152" x2="70" y2="152" stroke="#ff9e66" stroke-width="1.8" marker-end="url(#xh_arr_fire)" />
+            <line x1="140" y1="152" x2="122" y2="152" stroke="#ff9e66" stroke-width="1.8" marker-end="url(#xh_arr_fire)" />
+            <text x="96" y="122" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff0bd">${t('超大金圈秒殺', 'Giant Gold Kill')}</text>
+            <text x="50" y="140" text-anchor="middle" font-size="8.5" font-weight="700" fill="#ffd9c2">${t('火', 'Fire')}</text>
+            <text x="142" y="140" text-anchor="middle" font-size="8.5" font-weight="700" fill="#ffd9c2">${t('火', 'Fire')}</text>
           </g>
+          <text x="96" y="47" text-anchor="middle" font-size="8" font-weight="700" fill="#6b5642">${t('北', 'N')}</text>
+          <circle cx="96" cy="94" r="8.5" fill="#291a14" stroke="#e05842" stroke-width="2" />
+          <text x="96" y="97" text-anchor="middle" font-size="7.5" font-weight="700" fill="#ffd9c4">${t('王', 'B')}</text>
+          <circle cx="96" cy="164" r="8.5" fill="#f0d47a" stroke="#1b140d" stroke-width="1.6" />
+          <text x="96" y="167" text-anchor="middle" font-size="8" font-weight="900" fill="#1b140d">${t('你', 'U')}</text>
+          <text x="96" y="198" text-anchor="middle" font-size="9.2" font-weight="700" fill="#2e2922">${t('退至金圈外南側中路空地', 'Hide outside South gold ring')}</text>
+          <text x="96" y="216" text-anchor="middle" font-size="8.8" fill="#8f2b1e">${t('站正中避火・等大金圈炸完', 'Wait for circle to explode!')}</text>
+
+          <!-- Flow chevron 1 -> 2 -->
+          <polygon points="195,109 202,116 195,123" fill="#b3823d" />
+
+          <!-- STEP 2: 浴火行 — Immediately after circle pops, bright gold boundary line separates front fire from clean Boss back! -->
+          <rect x="204" y="0" width="192" height="235" fill="#eae5da" rx="4" />
+          <rect x="214" y="10" width="172" height="22" rx="3" fill="#b84a16" />
+          <text x="300" y="25" text-anchor="middle" font-size="10.2" font-weight="700" fill="#fff0d9">${t('② 浴火行：長按 G 衝背後', '2. Blazing Path: Hold G')}</text>
+
+          <circle cx="300" cy="116" r="64" fill="#47281a" stroke="#d95b2b" stroke-width="2.5" />
+          <g clip-path="url(#xh_s2_clip)">
+            <!-- Entire front engulfed by flames, razor-sharp gold boundary line at Boss -->
+            <rect x="234" y="82" width="132" height="100" fill="rgba(235,68,28,0.58)" />
+            <line x1="234" y1="82" x2="366" y2="82" stroke="#ffe47a" stroke-width="2.6" />
+            <text x="300" y="69" text-anchor="middle" font-size="8.5" font-weight="900" fill="#fff4d6">${t('王身後無火區', 'FIRE-FREE BEHIND')}</text>
+            <text x="276" y="138" text-anchor="middle" font-size="8.5" font-weight="700" fill="#ffe1c4">${t('王前方火海', 'Front Fire')}</text>
+          </g>
+          <circle cx="300" cy="84" r="8.5" fill="#291a14" stroke="#e05842" stroke-width="2" />
+          <text x="300" y="87" text-anchor="middle" font-size="7.5" font-weight="700" fill="#ffd9c4">${t('王', 'B')}</text>
+          <!-- Ride arrow from South crescent through fire behind Boss -->
+          <circle cx="300" cy="162" r="5" fill="#ffd154" />
+          <path d="M302 160 Q342 124 322 72" fill="none" stroke="#ffe17d" stroke-width="3" stroke-dasharray="5 3" marker-end="url(#xh_arr_gold)" />
+          <text x="300" y="198" text-anchor="middle" font-size="9.2" font-weight="700" fill="#9c3818">${t('金圈一炸立刻長按 G【疾】', 'Circle pops → Hold G [Dash]')}</text>
+          <text x="300" y="216" text-anchor="middle" font-size="8.8" fill="#615649">${t('上馬免火傷直衝北側王身後', 'Ride through fire behind Boss')}</text>
+
+          <!-- Flow chevron 2 -> 3 -->
+          <polygon points="399,109 406,116 399,123" fill="#b3823d" />
+
+          <!-- STEP 3: 毀天滅地 — Break Boss Shield -->
+          <rect x="408" y="0" width="192" height="235" fill="#eae5da" rx="4" />
+          <rect x="418" y="10" width="172" height="22" rx="3" fill="#824d12" />
+          <text x="504" y="25" text-anchor="middle" font-size="10.2" font-weight="700" fill="#fff2cc">${t('③ 毀天滅地：集火破盾', '3. Cataclysm: Break Shield')}</text>
+
+          <circle cx="504" cy="116" r="64" fill="#47281a" stroke="#d95b2b" stroke-width="2.5" />
+          <circle cx="504" cy="112" r="26" fill="rgba(235,74,54,0.28)" stroke="#ff8b66" stroke-width="2.4" stroke-dasharray="5 3" />
+          <circle cx="504" cy="112" r="18" fill="rgba(255,194,76,0.22)" stroke="#ffd670" stroke-width="1.6" />
+          <circle cx="504" cy="112" r="9" fill="#291a14" stroke="#e05842" stroke-width="2" />
+          <text x="504" y="115" text-anchor="middle" font-size="7.5" font-weight="700" fill="#ffd9c4">${t('王', 'B')}</text>
+          <rect x="470" y="68" width="68" height="7" rx="2" fill="#241612" stroke="#ffd27d" stroke-width="1" />
+          <rect x="472" y="70" width="46" height="3" fill="#ff7648" />
+          <text x="504" y="64" text-anchor="middle" font-size="8" font-weight="700" fill="#ffdf9e">${t('護盾（12 秒）', 'Shield (12s)')}</text>
+          <circle cx="468" cy="138" r="6.5" fill="#3ad99a" stroke="#0f291f" stroke-width="1.2" />
+          <circle cx="540" cy="138" r="6.5" fill="#82cfff" stroke="#0f291f" stroke-width="1.2" />
+          <circle cx="504" cy="154" r="6.5" fill="#82cfff" stroke="#0f291f" stroke-width="1.2" />
+          <line x1="474" y1="133" x2="486" y2="124" stroke="#7ff2c4" stroke-width="1.8" marker-end="url(#xh_arr_atk)" />
+          <line x1="534" y1="133" x2="522" y2="124" stroke="#7ff2c4" stroke-width="1.8" marker-end="url(#xh_arr_atk)" />
+          <line x1="504" y1="146" x2="504" y2="136" stroke="#7ff2c4" stroke-width="1.8" marker-end="url(#xh_arr_atk)" />
+          <text x="504" y="198" text-anchor="middle" font-size="9.2" font-weight="700" fill="#2e2922">${t('到王身後立刻左鍵集火', 'Spam LMB once behind Boss')}</text>
+          <text x="504" y="216" text-anchor="middle" font-size="8.8" font-weight="700" fill="#a82a24">${t('12 秒內沒破盾＝全團滅', 'Unbroken in 12s = Wipe')}</text>
         </svg>
       `;
 
     case 'xh_boulder':
       return `
         <svg viewBox="0 0 600 230" class="tactical-svg" role="img" aria-label="${t('爆岩衝擊騎馬撞石圖', 'Boulder Impact')}">
-          ${desertBase(t('爆岩衝擊：騎馬撞碎 4 顆滾石並脫離金圈', 'Boulder Impact: Smash 4 Boulders & Exit'), 300, 230)}
+          ${desertBase(t('爆岩衝擊：騎馬將 4 顆滾石撞飛出場外並出圈', 'Boulder Impact: Deflect 4 Boulders Out & Exit'), 300, 230)}
           <circle cx="150" cy="118" r="54" fill="rgba(240,178,56,0.3)" stroke="#f5c249" stroke-width="2.2" />
           <circle cx="150" cy="118" r="10" fill="#291a14" stroke="#e05842" stroke-width="2" />
           <text x="150" y="121" text-anchor="middle" font-size="8" font-weight="700" fill="#ffd9c4">${t('王', 'B')}</text>
@@ -233,11 +305,11 @@ export function getXiaoHanDiagramSvg(sectionId: string): string {
           <text x="330" y="30" font-size="12.5" font-weight="700" fill="#23201b">${t('操作重點', 'Key Execution')}</text>
           <line x1="330" y1="40" x2="586" y2="40" stroke="#c8bfb0" />
           <text x="330" y="68" font-size="11" font-weight="700" fill="#a8431b">${t('1. 長按 G 喚出戰馬【疾】', '1. Hold G to Mount [Dash]')}</text>
-          <text x="340" y="87" font-size="10" fill="#3a362f">${t('唯有騎馬狀態可直接撞碎巨型滾石', 'Only mounted Dash knocks away boulders')}</text>
-          <text x="330" y="116" font-size="11" font-weight="700" fill="#a8431b">${t('2. 撞碎後停在中央大金圈外', '2. Finish Outside Center Ring')}</text>
+          <text x="340" y="87" font-size="10" fill="#3a362f">${t('騎馬撞擊滾石可改變方向撞出場外', 'Mounted Dash deflects boulders out of arena')}</text>
+          <text x="330" y="116" font-size="11" font-weight="700" fill="#a8431b">${t('2. 撞開後停在中央大金圈外', '2. Finish Outside Center Ring')}</text>
           <text x="340" y="135" font-size="10" fill="#3a362f">${t('倒數結束時中央金圈內為秒殺傷害', 'Center gold ring is lethal on resolve')}</text>
           <text x="330" y="166" font-size="11" font-weight="700" fill="#175c73">${t('3. 建議分區', '3. Party Split')}</text>
-          <text x="340" y="185" font-size="10" fill="#3a362f">${t('1 隊撞左半場兩石、2 隊撞右半場兩石', 'P1 smashes Left 2 · P2 smashes Right 2')}</text>
+          <text x="340" y="185" font-size="10" fill="#3a362f">${t('1 隊撞左半場兩石、2 隊撞右半場兩石', 'P1 deflects Left 2 · P2 deflects Right 2')}</text>
         </svg>
       `;
 
@@ -319,11 +391,11 @@ export function getXiaoHanDiagramSvg(sectionId: string): string {
           <rect x="316" y="0" width="284" height="230" fill="#eae5da" rx="4" />
           <text x="330" y="30" font-size="12.5" font-weight="700" fill="#23201b">${t('雙目標同時達成', 'Dual Objectives')}</text>
           <line x1="330" y1="40" x2="586" y2="40" stroke="#c8bfb0" />
-          <text x="330" y="68" font-size="11" font-weight="700" fill="#9c2622">${t('1. 四條紅光箭道皆須開【御】', '1. Guard All 4 Red Arrow Lanes')}</text>
-          <text x="340" y="87" font-size="9.8" fill="#3a362f">${t('1 隊擋西／北，2 隊擋東／南，漏箭即滅', 'P1 blocks W/N · P2 blocks E/S (miss = wipe)')}</text>
-          <text x="330" y="118" font-size="11" font-weight="700" fill="#175c73">${t('2. 14 秒內擊破場中蕭翰護盾', '2. Shatter Boss Shield in 14s')}</text>
+          <text x="330" y="68" font-size="11" font-weight="700" fill="#9c2622">${t('1. 四條紅光箭道正面開【御】', '1. Front-Guard 4 Red Arrow Lanes')}</text>
+          <text x="340" y="87" font-size="9.8" fill="#3a362f">${t('1 隊西／北、2 隊東／南（實機漏 3 箭滅）', 'P1 W/N · P2 E/S (3 hits = wipe)')}</text>
+          <text x="330" y="118" font-size="11" font-weight="700" fill="#175c73">${t('2. 16 秒內擊破場中蕭翰護盾', '2. Shatter Boss Shield in 16s')}</text>
           <text x="340" y="137" font-size="9.8" fill="#3a362f">${t('其餘 6 人破盾，擋完箭立刻回中補傷', '6 DPS burn shield; blockers join right after')}</text>
-          <text x="330" y="168" font-size="10" font-weight="700" fill="#8c5c12">${t('3. 站入箭道點按 G 舉盾即攔截成功', '3. Tap G inside lane to truncate red beam')}</text>
+          <text x="330" y="168" font-size="10" font-weight="700" fill="#8c5c12">${t('3. 面朝弓箭手點按 G 舉盾才能攔截', '3. Face archer & Tap G to truncate beam')}</text>
         </svg>
       `;
 
@@ -350,7 +422,7 @@ export function getXiaoHanDiagramSvg(sectionId: string): string {
           <text x="340" y="127" font-size="9.5" fill="#3a362f">${t('1 隊撞左兩石、2 隊撞右兩石（長按 G）', 'P1 Left boulders, P2 Right (Hold G [Dash])')}</text>
           <text x="330" y="155" font-size="10.5" font-weight="700" fill="#8c5c12">${t('• 長虹貫日', '• Sun Piercer')}</text>
           <text x="340" y="172" font-size="9.5" fill="#3a362f">${t('1 隊擋西北、2 隊擋東南，其餘全力破盾', 'P1 W/N lanes, P2 E/S lanes; 6 burn shield')}</text>
-          <text x="330" y="198" font-size="10" font-weight="700" fill="#9c2622">${t('• 狂煞滅斬：走右側騎馬繞背，立刻破盾', '• Frenzy Slash: Dash right behind → burn!')}</text>
+          <text x="330" y="198" font-size="10" font-weight="700" fill="#9c2622">${t('• 狂煞→浴火：退南中路躲圈，炸完長按 G 繞背', '• Slash→Fire: South safe → pop → Hold G behind!')}</text>
         </svg>
       `;
 

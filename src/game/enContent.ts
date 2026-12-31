@@ -116,14 +116,14 @@ export const EN_LSF_GUIDE: GuideSection[] = [
       'Party 1 enters the Ice Crystal circle; Party 2 enters the Firefly circle. Hold your buff!',
       'During Icefly - Moon (ignore ✓/✗!): Party 1 extinguishes any Lit stands on Left (4/5/6); Party 2 lights any Unlit stands on Right (1/2/3).',
       'Players whose side is already correct MUST save their buff charge for the next step.',
-      'After the Moon wave flips Left to all-Lit and Right to all-Unlit, follow ✗ markers: remaining Ice extinguishes Left ✗, remaining Fire lights Right ✗.',
+      'After the Moon wave flips Left to all-Lit (granting Left players Firefly) and Right to all-Unlit (granting Right players Ice), cross sides to fix ✗: Ice players extinguish Left ✗, Firefly players light Right ✗.',
     ],
     leaderTip:
-      'Because Party 1 always takes Ice for Left and Party 2 always takes Fire for Right, nobody ever needs to cross sides between Moon and the Screen Check.',
+      'Moon wave refreshes buffs as Left = Firefly and Right = Ice, so teammates cleanly cross over to fix the opposite side’s ✗ markers (Fire lights Right ✗, Ice extinguishes Left ✗).',
     calloutRule: {
       good: [
         'Icefly - Moon: Ignore ✓/✗ → Left 3 Unlit, Right 3 Lit',
-        'After Moon wave: Follow ✗ markers using leftover buffs',
+        'After Moon wave: Left gets Firefly, Right gets Ice → fix ✗ markers',
       ],
       bad: [
         'Following ✓/✗ during Icefly - Moon (causes guaranteed explosions)',
@@ -161,7 +161,7 @@ export const EN_LSF_GUIDE: GuideSection[] = [
     whyItWipes:
       'Unblocked beams in Wave 1 detonate stands for lethal raid damage. Blocking an ✗ beam in Wave 2 prevents it from flipping to ✓, causing a Painted Screen Check wipe.',
     steps: [
-      'Wave 1 (Block All): Stand on all 6 beams (Party 1 Left 3, Party 2 Right 3) and press Right-Click/E to deflect.',
+      'Wave 1 (Block All): Stand on all 6 beams (Party 1 Left 3, Party 2 Right 3) to intercept; optionally press Right-Click/E to deflect for zero self-damage.',
       'Mid-phase Icefly - Fan alters stand states—immediately check new ✓/✗ markers.',
       'Wave 2 (Block ✓ Only): Intercept beams aimed at ✓ stands; step completely clear of ✗ beams so the orb flips them to ✓.',
     ],
@@ -188,7 +188,7 @@ export const EN_LSF_GUIDE: GuideSection[] = [
     whyItWipes:
       'Failing to break Watersleeve shield triggers Finale HP recovery / raid burst. Failing Painted Screen Check - Poem inflicts a −30% Damage Down debuff (30s) and heavy raid damage.',
     steps: [
-      'Watersleeve Dance (20s): DPS burns the boss shield (Left-Click) while 2 flex players cut silk ribbons off candlestands (Press F / Left-Click).',
+      'Watersleeve Dance (20s): All DPS burn Gilded Lament’s shield FIRST (stops her from binding more stands), then cut silk ribbons off entangled stands (Press F / Left-Click).',
       'Firefly Pickup: 6 assigned players enter center gold circle, then light 1 candlestand each to receive a floating poem glyph.',
       'Poem Check (Overhead View): Match the glyph above your head to the glowing white square on the floor (Right column = Line 1, Left column = Line 2) and hold until locked.',
     ],
@@ -209,7 +209,7 @@ export const EN_LSF_LEADER_PREPULL = {
   copyAnnouncement: `[Gilded Wolf — Gilded Lament Raid Plan]
 1. Fixed Split (facing Painted Screen): Party 1 = Left (4/5/6, Ice) | Party 2 = Right (1/2/3, Fire).
 2. Opener Shriek: Stack center Firefly circle -> P1 lights 4/5/6, P2 lights 1/2/3.
-3. Icefly - Moon: P1 takes Ice, P2 takes Fire. IGNORE ✓/✗ during Moon -> Left 3 Unlit, Right 3 Lit! Save unused buffs to fix ✗ after the wave.
+3. Icefly - Moon: P1 takes Ice, P2 takes Fire. IGNORE ✓/✗ during Moon -> Left 3 Unlit, Right 3 Lit! Moon wave refreshes buffs (Left=Fire, Right=Ice) -> cross sides to fix ✗!
 4. Icefly - Star: Ice -> Lit ✗, Fire -> Unlit ✗, no target -> stand in open water away from stands.
 5. Icefly - Orb: Wave 1 block ALL 6 beams (P1 Left / P2 Right). Wave 2 block ONLY ✓ beams and let ✗ beams hit to flip!
 6. Watersleeve & Poem: Burn boss shield + clear stand ribbons -> 6 assigned players grab Firefly & light 1 stand each -> match glyph to glowing floor tile.`,
@@ -235,12 +235,12 @@ export const EN_LSF_LEADER_PHASES: RaidLeaderPhasePlan[] = [
     assignment: [
       'Party 1 takes Ice Crystal circle; Party 2 takes Firefly circle.',
       'Moon: P1 extinguishes Lit Left stands, P2 lights Unlit Right stands; extras save buffs.',
-      'Post-Moon: P1 leftover Ice fixes Left ✗; P2 leftover Fire fixes Right ✗.',
+      'Post-Moon: Left receives Firefly & Right receives Ice—cross over so Ice extinguishes Left ✗ and Firefly lights Right ✗.',
     ],
     voiceCallouts: [
       '"Dual circles! Party 1 Ice, Party 2 Fire—hold buffs."',
-      '"Icefly Moon! IGNORE checks—Left Unlit, Right Lit! Save spare charges."',
-      '"Wave done! Now look at red ✗: P1 extinguish Left ✗, P2 light Right ✗."',
+      '"Icefly Moon! IGNORE checks—Left Unlit, Right Lit!"',
+      '"Wave done! Left got Fire, Right got Ice—cross over: Fire lights Right ✗, Ice extinguishes Left ✗!"',
     ],
     rescueTip: 'Getting mismatches down to ≤ 2 guarantees surviving Painted Screen Check.',
   },
@@ -310,16 +310,16 @@ export const EN_XH_MODES: ModeOption[] = [
     title: '2. Frenzy Slash & Shield',
     tag: 'Wipe Combo',
     tagTone: 'danger',
-    oneLiner: 'Hold center against creeping flames, Hold G [Dash] on horseback behind boss, then break shield.',
-    actionFlow: 'Center lane → Hold G [Dash] behind boss → Break Cataclysm shield',
+    oneLiner: 'Retreat to the far South-center crescent to dodge Frenzy Slash, then Hold G [Dash] behind boss for Blazing Path & break shield.',
+    actionFlow: 'South crescent (Frenzy Slash) → Hold G behind boss (Blazing Path) → Break shield',
   },
   {
     id: 'xh_drill_boulder',
     title: '3. Boulder Impact',
     tag: 'Mounted',
     tagTone: 'ice',
-    oneLiner: 'Hold G [Dash] to summon warhorse, smash all rolling magma boulders, and exit the center kill ring.',
-    actionFlow: 'Hold G [Dash] smash boulders → Stay outside center gold ring',
+    oneLiner: 'Hold G [Dash] to summon warhorse, deflect all rolling magma boulders out of the arena, and exit the center kill ring.',
+    actionFlow: 'Hold G [Dash] knock boulders out → Stay outside center gold ring',
   },
   {
     id: 'xh_drill_share',
@@ -353,15 +353,15 @@ export const EN_XH_GUIDE: GuideSection[] = [
     tabLabel: '0. Guard/Dash',
     title: 'Xiao Han Core Skill: Split-Diamond [G] — Guard & Dash',
     tag: 'Must Read',
-    tldr: 'Xiao Han centers on the split-diamond [G] special skill: Tap G = [Guard] (right gold shield half) to resist pull/share/arrows; Hold G ≥ 0.25s = [Dash] (left orange horse half) to cross fire, smash boulders, and snap chains.',
+    tldr: 'Xiao Han centers on the split-diamond [G] special skill (shared 10s CD): Tap G = [Guard] (right gold shield half) to resist pull/share/arrows; Hold G ≥ 0.2s = [Dash] (left orange horse half) to cross fire, deflect boulders out, and snap chains.',
     visualCue:
       'Watch the bottom-right split-diamond [G] icon: left coral-orange rearing horse = Hold G [Dash]; right champagne-gold kite shield = Tap G [Guard].',
     whyItWipes:
       'Most Xiao Han mechanics are lethal if you use the wrong stance—never walk on foot during Soul Shackles or Blazing Path, and never skip Guard during Sandstorm, Damage Share, or Sun Piercer.',
     steps: [
-      'Tap G = [Guard] (Golden Hexagonal Barrier): Used for Sandstorm pull immunity, Damage Share mitigation, and Sun Piercer arrow blocking.',
-      'Hold G ≥ 0.25s = [Dash] (Spectral Warhorse): Used for Blazing Path fire crossing, Boulder Impact smashing, and Soul Shackles chain breaking.',
-      'Practice the rhythm: crisp tap raises Guard immediately; holding past 0.25s fills the orange gauge and mounts your fiery warhorse.',
+      'Tap G = [Guard] (Planted 4s Shield / 10s shared CD): Used for Sandstorm pull immunity, Damage Share mitigation, and Sun Piercer front-facing arrow blocking. Rooted in place while shielding; press Shift to dodge-cancel early.',
+      'Hold G ≥ 0.2s = [Dash] (Spectral Warhorse, 4.5s / 10s shared CD): Used for Blazing Path fire crossing, Boulder Impact deflecting out, and Soul Shackles chain breaking. Auto-gallops forward along camera aim if WASD is released.',
+      'Practice the rhythm: crisp tap raises Guard immediately; holding past 0.2s fills the orange gauge and mounts your fiery warhorse.',
       'Bait Arrow Rain fire pools along the very outer perimeter so center lanes remain open.',
     ],
     leaderTip:
@@ -369,7 +369,7 @@ export const EN_XH_GUIDE: GuideSection[] = [
     calloutRule: {
       good: [
         'Pull immunity, Damage Share, Sun Piercer arrows → Tap G [Guard]',
-        'Cross fire, smash boulders, break chains → Hold G [Dash]',
+        'Cross fire, deflect boulders out, break chains → Hold G [Dash]',
       ],
       bad: [
         'Forgetting Guard on Sandstorm and getting pulled into the kill ring',
@@ -389,53 +389,53 @@ export const EN_XH_GUIDE: GuideSection[] = [
       'Dropping fire pools in center traps the raid; failing to exit Sandstorm and activate Guard pulls you back into lethal damage.',
     steps: [
       'Arrow Rain (5.5s): If marked with a yellow ring, sprint to the outer fire perimeter before it lands.',
-      'Sandstorm (8s): Immediately dash/run outside the central yellow circle.',
-      'Once outside the circle, Tap G [Guard] to become completely immune to the inward sandstorm pull.',
+      'Sandstorm (7s): Immediately dash/run outside the central yellow circle.',
+      'Once outside the circle, Tap G [Guard] during the second half of the cast (4s duration) to stand planted and immune to the inward sandstorm pull.',
     ],
     leaderTip: 'Call "Out of yellow ring and Tap G Guard!" the instant Sandstorm begins.',
   },
   {
     id: 'xh_slash',
     tabLabel: '2. Slash/Shield',
-    title: 'Frenzy Slash + Blazing Path → Cataclysm',
+    title: 'Frenzy Slash → Blazing Path → Cataclysm',
     tag: 'Wipe Combo',
-    tldr: 'Stand center while side flame walls creep inward, Hold G [Dash] along the right flank through fire to Xiao Han’s back, then burn down the Cataclysm shield.',
+    tldr: 'First retreat to the far South-center crescent to survive Frenzy Slash’s giant gold circle; the instant it detonates, Blazing Path flips the safe zone behind Xiao Han—Hold G [Dash] through fire and burn down his Cataclysm shield.',
     visualCue:
-      'Xiao Han leaps North charging a massive forward golden cleave (12s) while blazing flame walls close in from Left & Right. Immediately afterward he channels a glowing shield for Cataclysm (12s).',
+      'Phase 1 (Frenzy Slash, 8.5s) covers North & Boss’s back in a huge golden circle, leaving ONLY clean open ground far South while side flames creep inward. Phase 2 (Blazing Path, 7s) draws a bright gold boundary line at Boss with fire in front and clean fire-free ground behind Xiao Han, followed by Cataclysm shield (12s drill / 30s real raid).',
     whyItWipes:
-      'Getting caught in front of Frenzy Slash deals lethal cleave damage; failing to break the Cataclysm shield wipes the raid.',
+      'Rushing behind Xiao Han before Frenzy Slash detonates gets you killed by the giant gold circle; standing off-center burns you in side flames; failing to mount through fire on Blazing Path or break Cataclysm shield wipes the raid.',
     steps: [
-      'Stand in the south-center safe corridor while Left & Right fire walls close in.',
-      'Halfway through the cast, Hold G [Dash] to mount your warhorse (fire-immune) and ride along the right flank behind Xiao Han (green safe zone).',
-      'Immediately Left-Click burst Xiao Han’s shield during Cataclysm (12s) before the timer expires.',
+      '1. Frenzy Slash (8.5s): Retreat to the center of the far South open ground outside the giant gold circle, stay away from creeping side fire, and wait for the giant gold circle to detonate.',
+      '2. Blazing Path (7s): The instant the gold circle pops, Hold G [Dash] (fire-immune warhorse) and ride straight through the flames across the gold boundary line behind Xiao Han.',
+      '3. Cataclysm (12s drill): Spam Left-Click behind Xiao Han to shatter his red-gold shield before time runs out.',
     ],
-    leaderTip: 'Note: In high-difficulty Hero’s Realm, also remember to lure Arrow Tower cleave attacks toward the watchtowers when prompted.',
+    leaderTip: 'Call "South-center crescent and wait for gold circle!" then the moment it explodes: "Blazing Path—Hold G mount behind Boss and burn shield!"',
     calloutRule: {
       good: [
-        'Center lane → Hold G [Dash] right flank behind boss',
-        'Immediate all-out DPS on Cataclysm shield',
+        'Frenzy Slash: Far South-center crescent until the giant gold circle pops',
+        'Blazing Path: Hold G [Dash] behind Boss → Immediate DPS on Cataclysm shield',
       ],
       bad: [
-        'Running through fire on foot or failing to reach behind Xiao Han',
+        'Rushing behind Boss before Frenzy Slash pops, or standing off-center in creeping fire',
       ],
     },
   },
   {
     id: 'xh_boulder',
     tabLabel: '3. Boulders',
-    title: 'Boulder Impact (Mounted Smash & Exit Ring)',
+    title: 'Boulder Impact (Mounted Deflect & Exit Ring)',
     tag: 'Horse Drill',
-    tldr: 'Hold G [Dash] to ride your warhorse directly into all 4 rolling magma boulders to shatter them, then finish outside the giant center gold ring.',
+    tldr: 'Hold G [Dash] to ride your warhorse directly into rolling magma boulders to deflect them out of the arena, then finish outside the giant center gold ring.',
     visualCue:
-      'Xiao Han jumps center charging a giant golden kill circle (10s) while 4 molten boulders roll inward along crimson lanes from the outer corners.',
+      'Xiao Han jumps center charging a giant golden kill circle (11.5s) while molten boulders roll inward along crimson lanes with overhead rock distance icons.',
     whyItWipes:
-      'Remaining inside the center gold ring is lethal; unsmashed boulders detonate for heavy raid-wide shockwaves.',
+      'Remaining inside the center gold ring is lethal; boulders not deflected out of the arena detonate for heavy raid-wide shockwaves.',
     steps: [
       'Hold G [Dash] as soon as Boulder Impact starts.',
-      'Ride straight through the glowing magma boulders to knock/shatter them.',
+      'Ride straight into the glowing magma boulders to change their direction and knock them out of the arena.',
       'Confirm you are standing outside the central golden kill circle before detonation.',
     ],
-    leaderTip: 'Party 1 smashes Left boulders, Party 2 smashes Right boulders, then everyone parks outside the gold ring.',
+    leaderTip: 'Party 1 deflects Left boulders, Party 2 deflects Right boulders, then everyone parks outside the gold ring.',
   },
   {
     id: 'xh_share',
@@ -461,7 +461,7 @@ export const EN_XH_GUIDE: GuideSection[] = [
     tag: 'Escape',
     tldr: 'Red-gold chains severely slow movement on foot—Hold G [Dash] immediately and ride opposite your chained partner toward the edge to snap the chain and exit the kill ring.',
     visualCue:
-      'Xiao Han charges a huge center kill ring (10s) while linking pairs of players with glowing crimson-gold articulated chains.',
+      'Xiao Han charges a huge center kill ring (11s) while linking pairs of players with glowing crimson-gold articulated chains.',
     whyItWipes:
       'Unbroken chains or remaining inside the giant center kill ring when the timer ends are lethal.',
     steps: [
@@ -478,13 +478,13 @@ export const EN_XH_GUIDE: GuideSection[] = [
     tag: 'Finale',
     tldr: '4 Khitan archer squads fire wide crimson arrow lanes at Xiao Han: 4 players stand in each lane and Tap G [Guard] to truncate the arrows, then everyone burns Xiao Han’s shield!',
     visualCue:
-      'Xiao Han gains a shield at center (14s) while 4 archer squads at N/S/E/W aim streaming crimson arrow corridors toward him.',
+      'Xiao Han gains a shield at center (16s) while 4 archer squads at N/S/E/W aim streaming crimson arrow corridors toward him.',
     whyItWipes:
-      'Any unblocked arrow lane pierces the raid for lethal damage, and failing to break Xiao Han’s shield before 14s wipes the raid.',
+      'In real raids, Xiao Han wipes the group if hit by 3 archer arrows (minimum 2 blockers, standard 4 blockers for zero risk) or if his shield survives past the timer.',
     steps: [
       'Check the 4 crimson arrow corridors (N/S/E/W); jump into any open lane (South in solo drill).',
-      'Stand inside the lane facing the archers and Tap G [Guard]—the red beam will physically truncate at your golden hex shield.',
-      'Once your lane turns locked teal-green, rush straight to center and Left-Click to help break Xiao Han’s shield!',
+      'Stand inside the lane FACING the archers and Tap G [Guard] for 2.8s—Guard only blocks arrows from the front!',
+      'Once your lane turns locked teal-green, press Shift to cancel Guard and rush center to break Xiao Han’s shield!',
     ],
     leaderTip: 'Pre-assign 4 blockers (P1 blocks W/N, P2 blocks E/S) while the other 6 burn boss shield nonstop.',
   },
@@ -500,10 +500,10 @@ export const EN_XH_LEADER_PREPULL = {
   markers:
     'No ground light-pillar markers are needed in real Xiao Han clears—react directly to dynamic arena telegraphs and call Left/Right or compass lanes.',
   copyAnnouncement: `[Gilded Wolf — Xiao Han Raid Plan]
-1. Special Key [G]: Tap = [Guard] (Sandstorm / Share / Sun Piercer) | Hold >=0.25s = [Dash] (Blazing Path / Boulders / Shackles).
+1. Special Key [G] (10s shared CD): Tap = [Guard] (Sandstorm / Share / Sun Piercer) | Hold >=0.2s = [Dash] (Blazing Path / Boulders / Shackles).
 2. Arrow Rain & Sandstorm: Bait fire at outer rim; exit Sandstorm yellow ring and Tap G [Guard].
-3. Frenzy Slash & Cataclysm: Stand center lane -> Hold G [Dash] right flank behind boss -> burn Cataclysm shield!
-4. Boulder Impact: P1 smashes Left boulders, P2 smashes Right boulders with Hold G [Dash], stay outside center ring.
+3. Frenzy Slash -> Blazing Path -> Cataclysm: Wait out Frenzy Slash in far South-center open ground -> circle pops, Hold G [Dash] through fire behind boss -> burn Cataclysm shield!
+4. Boulder Impact: P1 deflects Left boulders, P2 deflects Right boulders out of arena with Hold G [Dash], stay outside center ring.
 5. Damage Share: Separate L/R -> P1 Left circle, P2 Right circle, Tap G [Guard].
 6. Soul Shackles: Hold G [Dash] opposite your chained partner to outer edge to snap chain & exit ring.
 7. Sun Piercer: P1 blocks W/N lanes, P2 blocks E/S lanes with Tap G [Guard]; everyone else burns boss shield!`,
@@ -524,15 +524,15 @@ export const EN_XH_LEADER_PHASES: RaidLeaderPhasePlan[] = [
     rescueTip: 'If fire lands near center, players can Hold G [Dash] through it immune to burn damage.',
   },
   {
-    phase: 'Phase 2: Frenzy Slash + Blazing Path → Cataclysm',
-    tag: 'Dash & Burn',
+    phase: 'Phase 2: Frenzy Slash → Blazing Path → Cataclysm',
+    tag: 'Dodge, Dash & Burn',
     assignment: [
-      'Raid holds center lane, then Holds G [Dash] along right flank to Xiao Han’s back.',
-      'Pop burst cooldowns immediately to shatter Cataclysm shield.',
+      'Frenzy Slash: Raid retreats to far South-center crescent to dodge giant gold circle & avoid creeping side fire.',
+      'Blazing Path: As soon as the circle pops, Hold G [Dash] through fire behind Xiao Han, then burst Cataclysm shield.',
     ],
     voiceCallouts: [
-      '"Frenzy Slash! Hold center... now Hold G Dash right side behind boss!"',
-      '"Behind boss—burn Cataclysm shield immediately!"',
+      '"Frenzy Slash! Far South-center crescent—wait for the giant gold circle to pop!"',
+      '"Blazing Path! Hold G mount behind Boss right now, then burn Cataclysm shield!"',
     ],
     rescueTip: 'Do not turn back for late mounts; breaking Cataclysm shield is top priority.',
   },
@@ -540,7 +540,7 @@ export const EN_XH_LEADER_PHASES: RaidLeaderPhasePlan[] = [
     phase: 'Phase 3: Boulder Impact',
     tag: 'Mounted Smash',
     assignment: [
-      'P1 smashes Left boulders, P2 smashes Right boulders on warhorse, then stops outside center ring.',
+      'P1 deflects Left boulders, P2 deflects Right boulders out of the arena on warhorse, then stops outside center ring.',
     ],
     voiceCallouts: [
       '"Boulder Impact! Hold G mount—P1 Left rocks, P2 Right rocks, stay outside gold ring!"',

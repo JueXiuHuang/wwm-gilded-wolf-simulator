@@ -469,7 +469,10 @@ export class CharacterVisual {
   private baseRing: THREE.Mesh;
   private buffRing: THREE.Mesh;
   private buffOrb: THREE.Mesh;
-  private parryArc: THREE.Mesh;
+  private parryGroup: THREE.Group;
+  private parryRing: THREE.Mesh;
+  private parryCrescent: THREE.Mesh;
+  private parrySpark: THREE.Group;
   private yuShieldMesh: THREE.Group;
   private yuShieldUniforms = { uTime: { value: 0 } };
   private horseGroup: THREE.Group;
@@ -482,6 +485,8 @@ export class CharacterVisual {
   private lastLabelKey = '';
   private walkPhase = 0;
   private attackAnim = 0;
+  private parryAnim = 0;
+  private wasParrying = false;
 
   constructor(
     public readonly isPlayer: boolean,
@@ -658,19 +663,54 @@ export class CharacterVisual {
     this.buffOrb.visible = false;
     this.group.add(this.buffOrb);
 
-    // Parry / 卸勢 golden-cyan arc
-    this.parryArc = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.15, 1.15, 1.45, 20, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
+    // Parry / 卸勢: crisp deflect sword-arc ring + front spark (no shield slab)
+    this.parryGroup = new THREE.Group();
+    this.parryGroup.position.y = 1.25;
+
+    this.parryRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.86, 0.03, 8, 32),
       new THREE.MeshBasicMaterial({
-        color: 0xffe47a,
+        color: 0xffe69a,
         transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
-    this.parryArc.position.y = 1.2;
-    this.parryArc.visible = false;
-    this.group.add(this.parryArc);
+    this.parryRing.rotation.x = Math.PI / 2 - 0.35;
+    this.parryGroup.add(this.parryRing);
+
+    this.parryCrescent = new THREE.Mesh(
+      new THREE.RingGeometry(0.84, 1.12, 28, 1, -Math.PI * 0.45, Math.PI * 0.9),
+      new THREE.MeshBasicMaterial({
+        color: 0xfff6dc,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.parryCrescent.rotation.x = Math.PI / 2 - 0.42;
+    this.parryGroup.add(this.parryCrescent);
+
+    this.parrySpark = new THREE.Group();
+    this.parrySpark.position.set(0, 0.08, 0.85);
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8e6,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sparkH = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.09), sparkMat);
+    const sparkV = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 1.15), sparkMat);
+    this.parrySpark.add(sparkH, sparkV);
+    this.parryGroup.add(this.parrySpark);
+
+    this.parryGroup.visible = false;
+    this.group.add(this.parryGroup);
 
     // Boss 2 【御】Authentic GLSL Golden Hexagonal Honeycomb Energy Barrier (matches source 2 04:43 & 06:06!)
     this.yuShieldMesh = new THREE.Group();
@@ -950,15 +990,21 @@ export class CharacterVisual {
   public update(dt: number, elapsed: number, state: PartyMemberState, speed: number) {
     this.group.position.set(state.x, state.y, state.z);
     this.bodyGroup.rotation.y = state.yaw;
-    this.parryArc.rotation.y = state.yaw;
+    this.parryGroup.rotation.y = state.yaw;
     this.yuShieldMesh.rotation.y = state.yaw;
     this.horseGroup.rotation.y = state.yaw;
     this.yuShieldUniforms.uTime.value = elapsed;
 
-    // Lift rider onto horseback & animate galloping legs when 【疾】mounted!
+    // Lift rider onto horseback & animate galloping legs when 【疾】mounted;
+    // crouch into a planted horse-stance when 【御】shielding!
     const isMounted = Boolean(state.mounted);
+    const isShielding = Boolean(state.shielding);
     this.horseGroup.visible = isMounted;
-    this.bodyGroup.position.y = isMounted ? 0.92 + Math.sin(elapsed * 18) * 0.07 : 0;
+    this.bodyGroup.position.y = isMounted
+      ? 0.92 + Math.sin(elapsed * 18) * 0.07
+      : isShielding
+      ? -0.22
+      : 0;
     if (isMounted) {
       const gPhase = elapsed * 18;
       if (this.horseLegs.length === 4) {
@@ -968,18 +1014,28 @@ export class CharacterVisual {
         this.horseLegs[3].rotation.x = -Math.sin(gPhase + 0.45) * 0.65;
       }
     }
-    this.yuShieldMesh.visible = Boolean(state.shielding);
+    this.yuShieldMesh.visible = isShielding;
 
-    // Walk animation + flowing coat-tail physics
-    if (speed > 0.3 && state.y <= 0.05) {
+    // Walk animation + planted shield brace stance + flowing coat-tail physics
+    if (isShielding) {
+      this.leftLeg.rotation.x = -0.22;
+      this.rightLeg.rotation.x = 0.24;
+      this.leftLeg.rotation.z = -0.22;
+      this.rightLeg.rotation.z = 0.22;
+      this.coatTail.rotation.x = 0.34 + Math.sin(elapsed * 6) * 0.04;
+    } else if (speed > 0.3 && state.y <= 0.05) {
       this.walkPhase += dt * Math.min(speed * 1.35, 15);
       const swing = Math.sin(this.walkPhase) * 0.52;
       this.leftLeg.rotation.x = swing;
       this.rightLeg.rotation.x = -swing;
+      this.leftLeg.rotation.z = 0;
+      this.rightLeg.rotation.z = 0;
       this.coatTail.rotation.x = 0.36 + Math.sin(this.walkPhase * 2) * 0.09;
     } else {
       this.leftLeg.rotation.x *= 0.8;
       this.rightLeg.rotation.x *= 0.8;
+      this.leftLeg.rotation.z = 0;
+      this.rightLeg.rotation.z = 0;
       this.coatTail.rotation.x = 0.14 + Math.sin(elapsed * 2.2) * 0.04;
     }
 
@@ -989,9 +1045,11 @@ export class CharacterVisual {
       this.slashArc.visible = true;
       this.slashArc.rotation.z = state.yaw + (0.24 - this.attackAnim) * 10;
       this.weaponPivot.rotation.x = -0.85 * (this.attackAnim / 0.24);
+      this.weaponPivot.rotation.z = 0;
     } else {
       this.slashArc.visible = false;
       this.weaponPivot.rotation.x = 0;
+      this.weaponPivot.rotation.z = 0;
     }
 
     // Buff ring + authentic floating orbiting Fire Orb (螢火) / Ice Crystal (冰晶)
@@ -1022,8 +1080,45 @@ export class CharacterVisual {
       this.buffOrb.visible = false;
     }
 
-    // Parry stance arc
-    this.parryArc.visible = state.parrying;
+    // Parry / 卸勢 crisp deflect flash animation (replaces shield slab)
+    if (state.parrying && !this.wasParrying) {
+      this.parryAnim = 0.42;
+    }
+    this.wasParrying = state.parrying;
+
+    if (this.parryAnim > 0) {
+      this.parryAnim = Math.max(0, this.parryAnim - dt);
+      const p = 1 - this.parryAnim / 0.42; // 0 -> 1
+      const fade = Math.max(0, 1 - p * p);
+      this.parryGroup.visible = true;
+
+      // Crisp expanding deflect ring
+      this.parryRing.scale.setScalar(0.6 + p * 0.95);
+      (this.parryRing.material as THREE.MeshBasicMaterial).opacity = fade * 0.85;
+
+      // Sweeping sword-arc crescent
+      this.parryCrescent.rotation.z = -1.2 + p * 3.4;
+      this.parryCrescent.scale.setScalar(0.75 + p * 0.55);
+      (this.parryCrescent.material as THREE.MeshBasicMaterial).opacity = fade * 0.92;
+
+      // Brief front cross-spark flare in the first half
+      const sparkT = Math.max(0, 1 - p * 2.1);
+      this.parrySpark.visible = sparkT > 0.02;
+      this.parrySpark.scale.setScalar(0.45 + (1 - sparkT) * 0.85);
+      this.parrySpark.rotation.z = 0.35 + p * 1.4;
+      for (const child of this.parrySpark.children) {
+        ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = sparkT;
+      }
+
+      // Brief weapon cross-guard motion when not mid-slash
+      if (this.attackAnim <= 0) {
+        const stance = Math.sin(Math.min(1, p * 1.4) * Math.PI);
+        this.weaponPivot.rotation.x = -1.1 * stance;
+        this.weaponPivot.rotation.z = 0.65 * stance;
+      }
+    } else {
+      this.parryGroup.visible = false;
+    }
 
     // Overhead label redraw when buff, poem, shield, mount, or language changes
     const key = `${getLang()}_${state.buff}_${state.poemChar ?? ''}_${state.parrying ? 1 : 0}_${state.shielding ? 1 : 0}_${state.mounted ? 1 : 0}`;
@@ -1040,20 +1135,20 @@ export class CharacterVisual {
     ctx.clearRect(0, 0, w, h);
 
     if (state.poemChar) {
+      // Authentic glowing luminous white calligraphy glyph floating overhead (matches s1_120_poem_ground.png!)
       this.labelSprite.visible = true;
-      ctx.fillStyle = state.isPlayer ? 'rgba(255, 214, 80, 0.96)' : 'rgba(130, 232, 255, 0.92)';
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2, 42, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0e1f2c';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      ctx.fillStyle = '#0e1f2c';
-      ctx.font = 'bold 50px "Noto Sans Mono CJK TC", "Noto Sans Mono", "Noto Sans TC", sans-serif';
+      ctx.save();
+      ctx.shadowColor = state.isPlayer ? 'rgba(255, 255, 255, 0.98)' : 'rgba(180, 240, 255, 0.9)';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(10, 22, 34, 0.88)';
+      ctx.fillStyle = state.isPlayer ? '#ffffff' : '#d6f6ff';
+      ctx.font = `900 ${state.isPlayer ? 68 : 54}px "Noto Serif TC", "Noto Sans TC", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.strokeText(state.poemChar, w / 2, h / 2 + 2);
       ctx.fillText(state.poemChar, w / 2, h / 2 + 2);
+      ctx.restore();
       this.labelTexture.needsUpdate = true;
       return;
     }
@@ -1128,15 +1223,19 @@ export class CharacterVisual {
 
     if (state.isPlayer && state.parrying) {
       this.labelSprite.visible = true;
-      ctx.fillStyle = 'rgba(255, 226, 108, 0.94)';
-      ctx.beginPath();
-      ctx.roundRect(w / 2 - 46, h / 2 - 20, 92, 40, 12);
-      ctx.fill();
-      ctx.fillStyle = '#181818';
-      ctx.font = 'bold 22px "Noto Sans Mono CJK TC", "Noto Sans Mono", "Noto Sans TC", sans-serif';
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 214, 108, 0.95)';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(28, 22, 14, 0.88)';
+      ctx.fillStyle = '#fff9e6';
+      ctx.font = `900 ${getLang() === 'en' ? 22 : 40}px "Noto Serif TC", "Noto Sans TC", serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(t('卸勢', 'Parry'), w / 2, h / 2 + 1);
+      const txt = t('卸', 'DEFLECT');
+      ctx.strokeText(txt, w / 2, h / 2 + 2);
+      ctx.fillText(txt, w / 2, h / 2 + 2);
+      ctx.restore();
       this.labelTexture.needsUpdate = true;
       return;
     }

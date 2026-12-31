@@ -119,6 +119,27 @@ class SoundEngine {
     this.playTone(659.25, 0.25, 'triangle', 0.14, undefined, 0.09);
     this.playTone(783.99, 0.35, 'sine', 0.14, undefined, 0.18);
   }
+
+  public playCountdownTick(urgent = false) {
+    this.playTone(urgent ? 880 : 660, 0.07, 'triangle', urgent ? 0.1 : 0.065);
+  }
+
+  public playMount() {
+    // Rising fiery warhorse surge
+    this.playTone(220, 0.16, 'sawtooth', 0.07, 440);
+    this.playTone(440, 0.22, 'triangle', 0.12, 660, 0.05);
+  }
+
+  public playChainSnap() {
+    // Crisp metallic shatter + release chime
+    this.playTone(1320, 0.16, 'sawtooth', 0.12, 420);
+    this.playTone(988, 0.25, 'triangle', 0.14, 1480, 0.05);
+  }
+
+  public playShieldTick() {
+    // Subtle metallic ping when arrows slam into 【御】 shield
+    this.playTone(1480, 0.09, 'triangle', 0.075, 1180);
+  }
 }
 
 export const sound = new SoundEngine();

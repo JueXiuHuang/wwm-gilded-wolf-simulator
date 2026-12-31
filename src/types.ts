@@ -36,7 +36,8 @@ export type MechanicId =
   | 'poem_verify'
   | 'xh_arrow_rain'
   | 'xh_sandstorm'
-  | 'xh_狂煞_bathfire'
+  | 'xh_frenzy_slash'
+  | 'xh_bathfire'
   | 'xh_apocalypse'
   | 'xh_boulder'
   | 'xh_share'
@@ -177,10 +178,13 @@ export interface RaidSnapshot {
   specialHoldProgress: number; // 0..1 while holding G to mount (疾)
   yuCooldown: number;          // 【御】cooldown
   jiCooldown: number;          // 【疾】cooldown
+  yuRemaining: number;         // 【御】remaining shield duration
+  yuDuration: number;          // 【御】max shield duration
   yuActive: boolean;
   jiActive: boolean;
   chainBroken?: boolean;
   bouldersRemaining?: number;
+  arrowBlockProgress?: number; // 0..1 sustained front-facing 【御】 block progress in 長虹貫日
 
   overheadCamera: boolean;
   pointerLocked: boolean;

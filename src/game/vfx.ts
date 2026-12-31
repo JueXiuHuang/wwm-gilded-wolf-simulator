@@ -42,7 +42,7 @@ export class VfxManager {
 
   private starMeshes = new Map<
     string,
-    { mesh: THREE.Mesh; progressUniform: { value: number }; radius: number }
+    { group: THREE.Group; particles: THREE.Points; progressUniform: { value: number }; radius: number }
   >();
   private pickupMeshes = new Map<
     string,
@@ -364,16 +364,45 @@ export class VfxManager {
     this.starMeshes.clear();
 
     for (const m of marks) {
+      const sg = new THREE.Group();
+      sg.position.y = 0.11;
+
       const progressUniform = { value: 0.06 };
-      const mesh = new THREE.Mesh(
+      const disc = new THREE.Mesh(
         new THREE.PlaneGeometry(m.radius * 2, m.radius * 2),
         this.createElementCircleMaterial(m.element, progressUniform)
       );
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = 0.11;
+      disc.rotation.x = -Math.PI / 2;
+      sg.add(disc);
 
-      this.starGroup.add(mesh);
-      this.starMeshes.set(m.targetId, { mesh, progressUniform, radius: m.radius });
+      // Distinct swirling frost crystals (冰晶) vs rising firefly embers (螢火) inside each Star ring!
+      const pCount = 36;
+      const pPos = new Float32Array(pCount * 3);
+      for (let i = 0; i < pCount; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * (m.radius * 0.88);
+        pPos[i * 3] = Math.cos(a) * r;
+        pPos[i * 3 + 1] = 0.15 + Math.random() * 1.9;
+        pPos[i * 3 + 2] = Math.sin(a) * r;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+      const particles = new THREE.Points(
+        pGeo,
+        new THREE.PointsMaterial({
+          map: this.glowSpriteTex,
+          color: m.element === 'fire' ? 0xffb84d : 0x8ef5ff,
+          size: m.element === 'fire' ? 0.36 : 0.4,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      sg.add(particles);
+
+      this.starGroup.add(sg);
+      this.starMeshes.set(m.targetId, { group: sg, particles, progressUniform, radius: m.radius });
     }
   }
 
@@ -381,7 +410,7 @@ export class VfxManager {
     for (const member of party) {
       const item = this.starMeshes.get(member.id);
       if (!item) continue;
-      item.mesh.position.set(member.x, 0.11, member.z);
+      item.group.position.set(member.x, 0.11, member.z);
       item.progressUniform.value = Math.max(0.06, Math.min(1, progress));
     }
   }
@@ -389,11 +418,11 @@ export class VfxManager {
   public setFanAttacks(fans: FanAttack[], bossX: number, bossZ: number) {
     this.clearGroup(this.fanGroup);
     for (const f of fans) {
-      const coneSpan = 0.44;
-      const geom = new THREE.CircleGeometry(21.5, 28, -coneSpan / 2, coneSpan);
+      const coneSpan = 0.58;
+      const geom = new THREE.CircleGeometry(21.5, 32, -coneSpan / 2, coneSpan);
       geom.rotateX(-Math.PI / 2);
 
-      // Authentic crimson fan warning with outward rushing frost/fire wave (matches ref_fan.png & s1_st1.png!)
+      // Authentic wide crimson fan telegraph with sharp red borders (matches s1_191_fan.png!)
       const mat = new THREE.ShaderMaterial({
         uniforms: {
           uTime: this.sharedTime,
@@ -416,11 +445,12 @@ export class VfxManager {
           void main() {
             float r = length(vLocal.xz) / 21.5;
             float ang = abs(atan(-vLocal.z, vLocal.x));
-            float edge = smoothstep(0.16, 0.22, ang) + smoothstep(0.94, 1.0, r);
+            float edge = smoothstep(0.24, 0.29, ang) + smoothstep(0.95, 1.0, r);
             float surge = 0.5 + 0.5 * sin(r * 16.0 - uTime * 9.0);
-            vec3 crimson = vec3(0.92, 0.16, 0.22);
-            vec3 col = mix(crimson, uWaveCol, surge * 0.42 * (1.0 - edge * 0.5));
-            float alpha = clamp(0.26 + surge * 0.14 + edge * 0.65, 0.0, 0.92);
+            vec3 crimson = vec3(0.96, 0.15, 0.2);
+            vec3 col = mix(crimson, uWaveCol, surge * 0.35 * (1.0 - edge * 0.65));
+            col += vec3(0.35, 0.05, 0.05) * edge;
+            float alpha = clamp(0.28 + surge * 0.14 + edge * 0.72, 0.0, 0.94);
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -444,9 +474,9 @@ export class VfxManager {
       const dz = c.z - bossZ;
       const len = Math.hypot(dx, dz);
 
-      // Animated crimson laser beam with streaming energy pulse (matches ref_orb.png!)
+      // Authentic twin-rail crimson corridor matching real-game 冰瑩-珠 (s1_155_orb1.png & s1_168_orb2.png!)
       const blockedUniform = { value: 0 };
-      const geom = new THREE.PlaneGeometry(0.65, len);
+      const geom = new THREE.PlaneGeometry(1.3, len);
       geom.rotateX(-Math.PI / 2);
       const mat = new THREE.ShaderMaterial({
         uniforms: {
@@ -469,15 +499,16 @@ export class VfxManager {
           uniform float uBlocked;
           varying vec2 vUv;
           void main() {
-            float center = 1.0 - abs(vUv.x * 2.0 - 1.0);
-            float core = pow(center, 3.0);
-            float halo = pow(center, 1.2) * 0.55;
-            float pulse = 0.65 + 0.35 * sin(vUv.y * 18.0 - uTime * 11.0);
-            vec3 redCol = vec3(1.0, 0.22, 0.28);
+            float edgeDist = abs(vUv.x * 2.0 - 1.0);
+            float rail = smoothstep(0.72, 0.92, edgeDist) * smoothstep(1.0, 0.95, edgeDist);
+            float innerCore = (1.0 - smoothstep(0.0, 0.45, edgeDist)) * 0.38;
+            float fill = (1.0 - smoothstep(0.88, 1.0, edgeDist)) * 0.28;
+            float pulse = 0.68 + 0.32 * sin(vUv.y * 16.0 - uTime * 10.5);
+            vec3 redCol = vec3(1.0, 0.16, 0.22);
             vec3 safeCol = vec3(0.28, 0.96, 0.78);
             vec3 col = mix(redCol, safeCol, uBlocked);
-            col += vec3(0.45) * core * pulse;
-            float alpha = clamp((core * 1.15 + halo) * pulse, 0.0, 0.96);
+            col += vec3(0.45, 0.18, 0.18) * rail * (1.0 - uBlocked) + vec3(0.35) * innerCore * pulse;
+            float alpha = clamp(rail * 0.98 + (innerCore + fill) * pulse, 0.0, 0.96);
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -654,35 +685,46 @@ export class VfxManager {
 
       if (slot.isBlank) {
         const filled = Boolean(slot.occupiedBy);
-        ctx.fillStyle = filled
-          ? 'rgba(56, 242, 165, 0.34)'
-          : isPlayerMatch
-          ? 'rgba(255, 212, 74, 0.32)'
-          : 'rgba(130, 210, 255, 0.2)';
-        ctx.strokeStyle = filled
-          ? '#3cf2a6'
-          : isPlayerMatch
-          ? '#ffdd55'
-          : '#ffffff';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.roundRect(16, 16, 160, 160, 22);
-        ctx.fill();
-        ctx.stroke();
+        // Authentic real-game poem scroll look (s1_120_poem_ground.png):
+        // Blank slots glow pure crisp WHITE calligraphy (turning radiant gold/jade when filled),
+        // with a soft subtle ring aura on the player's own target slot!
+        if (filled || isPlayerMatch) {
+          const halo = ctx.createRadialGradient(96, 96, 14, 96, 96, 86);
+          halo.addColorStop(0, filled ? 'rgba(60, 242, 166, 0.42)' : 'rgba(255, 242, 180, 0.36)');
+          halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(96, 96, 86, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = filled ? 'rgba(72, 245, 174, 0.85)' : 'rgba(255, 232, 130, 0.88)';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.arc(96, 96, 74, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          const whiteGlow = ctx.createRadialGradient(96, 96, 10, 96, 96, 72);
+          whiteGlow.addColorStop(0, 'rgba(255, 255, 255, 0.3)');
+          whiteGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = whiteGlow;
+          ctx.beginPath();
+          ctx.arc(96, 96, 72, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         ctx.shadowColor = filled ? '#3cf2a6' : '#ffffff';
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = filled ? '#8cffcc' : '#ffffff';
-        ctx.font = 'bold 92px "Noto Sans Mono CJK TC", "Noto Sans Mono", "Noto Sans TC", sans-serif';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = filled ? '#9effd4' : '#ffffff';
+        ctx.font = 'bold 104px "Noto Serif TC", "Noto Sans TC", serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(slot.char, 96, 102);
+        ctx.fillText(slot.char, 96, 100);
         ctx.shadowBlur = 0;
       } else {
-        ctx.shadowColor = 'rgba(255, 200, 75, 0.7)';
-        ctx.shadowBlur = 10;
-        ctx.fillStyle = '#f2cc6b';
-        ctx.font = 'bold 84px "Noto Sans Mono CJK TC", "Noto Sans Mono", "Noto Sans TC", sans-serif';
+        ctx.shadowColor = 'rgba(255, 194, 52, 0.85)';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#ffd55e';
+        ctx.font = 'bold 92px "Noto Serif TC", "Noto Sans TC", serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(slot.char, 96, 100);
@@ -737,13 +779,16 @@ export class VfxManager {
   public update(dt: number) {
     this.sharedTime.value += dt;
 
-    // Animate swirling pickup particles & bobbing glowing orbs
+    // Animate swirling pickup & star particles & bobbing glowing orbs
     for (const item of this.pickupMeshes.values()) {
       item.particles.rotation.y += dt * 1.15;
       item.orb.rotation.y += dt * 1.6;
       const bob = 3.55 + Math.sin(this.sharedTime.value * 2.8) * 0.25;
       item.orb.position.y = bob;
       item.orbGlow.position.y = bob;
+    }
+    for (const item of this.starMeshes.values()) {
+      item.particles.rotation.y += dt * 1.35;
     }
 
     // Animate sweeping crescent lunar wave burst on 冰瑩·月 resolution
